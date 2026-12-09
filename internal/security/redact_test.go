@@ -25,6 +25,13 @@ func TestString(t *testing.T) {
 		{"Bad file format reading the append only file", "Bad file format reading the append only file"},
 		{"FATAL: password authentication failed for user \"app\"", "FATAL: password authentication failed for user \"app\""},
 		{"Connection refused: redis/172.18.0.3:6379", "Connection refused: redis/172.18.0.3:6379"},
+		{"postgres --password-file /run/secrets/db", "postgres --password-file /run/secrets/db"},
+		{"mysql -h db -P 3306 -u app", "mysql -h db -P 3306 -u app"},
+		{"redis-cli -h cache ping", "redis-cli -h cache ping"},
+		{"token expired, refreshing", "token expired, refreshing"},
+		{"bypass: true", "bypass: true"},
+		{"Authorization: Digest username=\"u\", response=\"abc\"", "Authorization: Digest ****"},
+		{`{"Authorization": "Bearer abcdefghijklmnop", "x": 1}`, `{"Authorization": "Bearer ****`},
 	}
 	for _, tt := range tests {
 		if got := String(tt.in); got != tt.want {
@@ -92,5 +99,28 @@ func TestCorpus(t *testing.T) {
 	}
 	if n < 10 {
 		t.Fatalf("corpus too small (%d entries)", n)
+	}
+}
+
+func TestLinesMultiLinePrivateKey(t *testing.T) {
+	t.Parallel()
+	in := []string{
+		"loading key:",
+		"-----BEGIN RSA PRIVATE KEY-----",
+		"MIIEowIBAAKCAQEA7bq0",
+		"q9Zx1lQ2rT5vNw",
+		"-----END RSA PRIVATE KEY-----",
+		"password=hunter2 ready",
+		"-----BEGIN EC PRIVATE KEY-----",
+		"MHcCAQEEIBody",
+	}
+	got := strings.Join(Lines(in), "\n")
+	for _, secret := range []string{"MIIEowIBAAKCAQEA7bq0", "q9Zx1lQ2rT5vNw", "hunter2", "MHcCAQEEIBody"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("%q survived:\n%s", secret, got)
+		}
+	}
+	if !strings.Contains(got, "loading key:") || !strings.Contains(got, "password=**** ready") {
+		t.Errorf("ordinary lines must survive:\n%s", got)
 	}
 }

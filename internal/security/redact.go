@@ -11,30 +11,65 @@ import (
 const Mask = "****"
 
 // sensitiveKey matches names of keys/variables whose values are secrets.
-var sensitiveKey = regexp.MustCompile(`(?i)(passw|passwd|pwd|(^|[_.-])pass($|[_.-])|requirepass|masterauth|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential|auth[_-]?key|client[_-]?secret|session[_-]?key|signing[_-]?key|dsn)`)
+var sensitiveKey = regexp.MustCompile(`(?i)(passw|passwd|pwd|(^|[_.-])pass($|[_.-])|requirepass|masterauth|secret|token|api[_-]?key|apikey|access[_-]?key|account[_-]?key|shared[_-]?access|private[_-]?key|credential|auth[_-]?key|client[_-]?secret|session[_-]?key|signing[_-]?key|authorization|cookie|dsn)`)
+
+// keyName matches a sensitive key inside free text, e.g. "DB_PASSWORD",
+// "spring.datasource.password", "x-api-key", "pass".
+const keyName = `[\w.-]*(?:passw|passwd|pwd|[_.-]pass\b|\bpass\b|requirepass|masterauth|secret|token|api[_-]?key|apikey|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?key|private[_-]?key|credential)[\w.-]*`
+
+// keySep is what joins a key and its value: =, :, => with optional quotes/spaces.
+const keySep = `["']?\s*(?:=>|[:=])\s*`
 
 type rule struct {
 	re   *regexp.Regexp
 	repl string
 }
 
-// rules are applied in order to every free-text string (log lines, probe output, …).
+// rules are applied in order to every free-text string (log lines, probe
+// output, start errors, …). The corpus in testdata/redaction lists what they
+// must catch; add a corpus line for every new pattern.
 var rules = []rule{
 	// PEM private keys: drop everything from BEGIN to END (or to the end of the string).
 	{regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?s:.*?)(-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`), "[REDACTED PRIVATE KEY]"},
-	// Credentials in URLs/DSNs: scheme://user:password@host
+	// Credentials in URLs/DSNs: scheme://user:password@host (user may be empty: redis://:pw@host)
 	{regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^:/\s@]*):([^@\s/]+)@`), "${1}:" + Mask + "@"},
+	// Oracle thin JDBC: jdbc:oracle:thin:user/password@host
+	{regexp.MustCompile(`(jdbc:oracle:thin:[^/\s@:]+/)([^@\s]+)@`), "${1}" + Mask + "@"},
+	// Webhook URLs whose path is the secret
+	{regexp.MustCompile(`(https://hooks\.slack\.com/services/)[A-Za-z0-9/]+`), "${1}" + Mask},
+	// Azure SAS signature in a URL query
+	{regexp.MustCompile(`([?&]sig=)[^&\s"']+`), "${1}" + Mask},
+	// HTTP headers whose whole value is a credential. The rest of the line goes:
+	// Digest and JSON forms carry quotes and commas. The scheme stays visible.
+	{regexp.MustCompile(`(?i)\b((?:proxy-)?authorization"?\s*:\s*"?)((?:bearer|basic|digest|token|apikey|negotiate|ntlm|aws4-hmac-sha256)\s+)?[^\r\n]+`), "${1}${2}" + Mask},
+	{regexp.MustCompile(`(?i)\b((?:set-)?cookie"?\s*:\s*"?)[^\r\n]+`), "${1}" + Mask},
 	// JSON Web Tokens
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}`), Mask},
-	// Authorization headers
+	// Authorization schemes inline (curl -H "Authorization: Bearer …" is caught above)
 	{regexp.MustCompile(`(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}`), "${1} " + Mask},
 	// Well-known token formats
 	{regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`), Mask},
 	{regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}\b`), Mask},
+	{regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20,}`), Mask},
 	{regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`), Mask},
 	{regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`), Mask},
-	// key=value, key: value, "key": "value" with a sensitive key
-	{regexp.MustCompile(`(?i)([\w.-]*(?:passw|passwd|pwd|[_.-]pass|requirepass|masterauth|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)[\w.-]*)("?\s*[:=]\s*["']?)([^\s"',;&}]+)`), "${1}${2}" + Mask},
+	{regexp.MustCompile(`\b[sr]k_(?:live|test)_[0-9A-Za-z]{10,}`), Mask},
+	{regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`), Mask},
+	{regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`), Mask},
+	{regexp.MustCompile(`\bdckr_pat_[A-Za-z0-9_-]{20,}`), Mask},
+	{regexp.MustCompile(`\bhv[sb]\.[A-Za-z0-9_-]{10,}`), Mask},
+	{regexp.MustCompile(`\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`), Mask},
+	// Command-line flags: --password x, --db-password=x, --token x
+	{regexp.MustCompile(`(?i)(\s--?(?:[\w-]*-)?(?:password|passwd|pass|token|secret|api-key|apikey|access-key)(?:=|\s+))([^\s"']+|"[^"]*"|'[^']*')`), "${1}" + Mask},
+	// redis-cli -a <password>
+	{regexp.MustCompile(`(\bredis-cli\b[^\n]*?\s-a\s+)(\S+)`), "${1}" + Mask},
+	// mysql/mariadb -p<password> (no space; -P is the port)
+	{regexp.MustCompile(`(\b(?:mysql|mysqladmin|mysqldump|mariadb|mariadb-admin|mariadb-dump)\b[^\n]*?\s-p)([^\s-]\S*)`), "${1}" + Mask},
+	// key = "quoted value with spaces" / 'single quoted'
+	{regexp.MustCompile(`(?i)(` + keyName + `` + keySep + `)"[^"]*"`), "${1}\"" + Mask + "\""},
+	{regexp.MustCompile(`(?i)(` + keyName + `` + keySep + `)'[^']*'`), "${1}'" + Mask + "'"},
+	// key=value, key: value, "key": "value", key => value
+	{regexp.MustCompile(`(?i)(` + keyName + `)(` + keySep + `["']?)([^\s"',;&}]+)`), "${1}${2}" + Mask},
 }
 
 // String redacts secrets in free text.
@@ -111,4 +146,33 @@ func JSON(raw []byte) (out []byte, ok bool) {
 		return raw, false
 	}
 	return []byte(strings.TrimSuffix(buf.String(), "\n")), true
+}
+
+var (
+	pemBegin = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
+	pemEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY-----`)
+)
+
+// Lines redacts a sequence of lines that belong together, such as the lines of
+// one container's log. Besides String on every line it masks multi-line secrets
+// that no single line reveals: the body of a PEM private key printed over
+// several lines. An unterminated block masks everything after BEGIN.
+func Lines(lines []string) []string {
+	out := make([]string, len(lines))
+	inKey := false
+	for i, l := range lines {
+		switch {
+		case inKey && pemEnd.MatchString(l):
+			out[i] = "[REDACTED PRIVATE KEY]"
+			inKey = false
+		case inKey:
+			out[i] = "[REDACTED PRIVATE KEY]"
+		case pemBegin.MatchString(l) && !pemEnd.MatchString(l):
+			out[i] = String(l) // masks from BEGIN to the end of the line
+			inKey = true
+		default:
+			out[i] = String(l)
+		}
+	}
+	return out
 }

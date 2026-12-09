@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/stackdoctor/stackdoctor/internal/security"
 	"github.com/stackdoctor/stackdoctor/internal/version"
 )
 
@@ -86,11 +87,12 @@ func runWith(args []string, out, errOut io.Writer, d deps) int {
 		var ee exitError
 		if errors.As(err, &ee) {
 			if ee.msg != "" { // findings exit (1) is not an error to report
-				fmt.Fprintln(errOut, "Error:", err)
+				fmt.Fprintln(errOut, "Error:", security.String(err.Error()))
 			}
 			return ee.code
 		}
-		fmt.Fprintln(errOut, "Error:", err)
+		// Errors can quote DOCKER_HOST, file contents or daemon replies.
+		fmt.Fprintln(errOut, "Error:", security.String(err.Error()))
 		var ue usageError
 		if errors.As(err, &ue) || isCobraUsageError(err) {
 			return ExitUsage

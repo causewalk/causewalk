@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **9 / 31 milestones**
+Progress: **10 / 31 milestones**
 
 ---
 
@@ -75,7 +75,8 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *Done 2026-12-09:* all 15 listed plus `docker.healthcheck-broken` (found on a real server). 15 YAML rules + 1 Go detector (`docker.dependency-not-running`), 60+ scenarios incl. 5 correlation cases; the test fails if any rule or detector lacks a positive or a negative case. DSL additions: `state.error`, `state.probe_output`, `in`/`not_in`, `exclude_service_type`.
 - [x] **M1.8 Reports** — terminal (colour, no-TTY safe) and `-o json` with documented schema; exit codes; capability gaps section.
   *Done 2026-12-09:* `--color auto|always|never` with `NO_COLOR`/`TERM=dumb`/`FORCE_COLOR`, columns aligned by visible width; JSON Schema generated from `internal/model` into `docs/schema/report.schema.json` with a drift test and the golden report validated against it; exit codes in `--help` and [docs/output.md](docs/output.md); "Not checked" section merges identical gaps; golden text outputs for scan and diagnose.
-- [ ] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
+- [x] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
+  *Done 2026-12-09:* corpus grown from 16 to 45 cases (CLI flags, quoted values, connection strings, HTTP headers, 10 more token formats); multi-line PEM keys in logs; second pass over finding text; CLI errors redacted. `TestNoSecretInAnyOutput` checks every corpus secret against scan/diagnose in text, colour and JSON, stdout and stderr; a mutation check (redaction disabled) makes it fail.
 - [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
 
 **Exit criteria:** fresh macOS machine → `brew install` → `stackdoctor diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.

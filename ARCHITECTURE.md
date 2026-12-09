@@ -389,11 +389,16 @@ Correlation never deletes findings; it annotates them. All annotations are expla
 ## 9. Security (`internal/security`)
 
 - **Redaction** runs inside the engine before observations reach any frontend, snapshot or MCP response.
-  - Env var keys matching `(?i)(pass|secret|token|key|credential|auth|private)` → value masked.
-  - URLs/DSNs: userinfo password masked (`postgres://user:****@db`).
-  - Log lines: JWTs, bearer tokens, AWS keys, PEM blocks, generic `password=` patterns.
-  - Redaction is tested with a corpus in `testdata/redaction/corpus.txt` (fake secrets, one per line).
-  - Implementation (`internal/security`): the engine redacts each target's result before merging it into the report: service labels and meta, every string inside every observation payload (generic JSON walk; any string under a sensitive key is masked outright), gap reasons and error messages. An observation whose payload cannot be parsed is **dropped** with a gap (fail closed).
+  - **Keys** (labels, env, JSON payload keys) matching password/pass/pwd, secret, token, API/access/account/private key, credential, authorization, cookie, DSN → whole value masked.
+  - **URLs and DSNs**: userinfo password (`postgres://user:****@db`, `redis://:****@cache`), Oracle `user/****@`, Azure `AccountKey=` and SAS `sig=`, Slack webhook paths; `key=value` pairs inside JDBC/.NET/libpq connection strings.
+  - **Config and log syntax**: `key=value`, `key: value`, `"key": "value"`, `key => value`, quoted values with spaces.
+  - **Command lines** (probe output, entrypoints): `--password x`, `--db-password=x`, `--token x`, `redis-cli -a x`, `mysql -px`.
+  - **HTTP headers**: `Authorization`/`Proxy-Authorization` (scheme kept, value masked), `Cookie`/`Set-Cookie`.
+  - **Token formats**: JWT, AWS access keys, GitHub, GitLab, Slack, OpenAI/Anthropic-style `sk-`, Stripe secret keys, Google API keys, npm, Docker Hub PATs, Vault, SendGrid, PEM private keys.
+  - **Multi-line secrets**: log lines of one container are redacted as a sequence, so a PEM key printed over several lines is masked line by line (`security.Lines`).
+  - Implementation (`internal/security`): the engine redacts each target's result before merging it into the report: service labels and meta, every string inside every observation payload (generic JSON walk; any string under a sensitive key is masked outright), gap reasons and error messages. An observation whose payload cannot be parsed is **dropped** with a gap (fail closed). `Diagnose` runs a second pass over derived text (finding evidence, link reasons, steps, edge evidence), and the CLI redacts error messages before printing them to stderr.
+  - **Tests**: `testdata/redaction/corpus.txt` lists fake secrets with the text they appear in; `internal/security` checks each pattern and over-redaction cases, and `internal/cli`'s `TestNoSecretInAnyOutput` plants the whole corpus in logs, labels, probe output, start errors and `DOCKER_HOST`, then asserts that no secret appears in any command × format (scan/diagnose × text/colour/JSON, stdout and stderr). Every new pattern gets a corpus line.
+  - Redaction is best effort: an unknown token format in free text can pass. Output that leaves the machine (MCP, shared reports) must be treated accordingly.
 - **Credentials**: `github.com/zalando/go-keyring`; config refers to `keyring://name`.
 - **No writes**: the Docker client can only send `GET` requests (a single `do` method hard-codes the method); there is no code path that could start, stop or modify a container. Tests assert that the fake daemon only ever sees `GET`.
 - **Telemetry**: none. No network calls except to configured targets.

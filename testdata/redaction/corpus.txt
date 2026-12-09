@@ -13,6 +13,40 @@ GITHUB_TOKEN ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789 set	ghp_aBcDeFgHiJkLmNoPqR
 slack hook token xoxb-123456789012-abcdefghij	xoxb-123456789012-abcdefghij
 OPENAI_KEY sk-proj-abcdefghijklmnopqrstuv	sk-proj-abcdefghijklmnopqrstuv
 amqp://guest:Gu3stPw@rabbit:5672/	Gu3stPw
-redis-cli -a S3cr3tRedis --no-auth-warning; requirepass=S3cr3tRedis	requirepass=S3cr3tRedis
+redis-cli -a S3cr3tRedis --no-auth-warning ping	S3cr3tRedis
+CONFIG SET requirepass=R3qP4ss	R3qP4ss
 -----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAA\n-----END OPENSSH PRIVATE KEY-----	b3BlbnNzaC1rZXktdjEAAAA
 mongodb+srv://admin:M0ng0Pw@cluster0/db	M0ng0Pw
+# Command-line flags (health checks, entrypoints, process lists)
+mysqladmin ping -h localhost -uroot -pMyR00tPw	MyR00tPw
+mongosh --username admin --password Mg0Flag --eval "db.adminCommand('ping')"	Mg0Flag
+app --db-password=Fl4gPw --port 8080	Fl4gPw
+vault login -token=hvs.CAESIJx7dQ	hvs.CAESIJx7dQ
+# DSNs and connection strings
+redis://:R3disUrlPw@cache:6379/0	R3disUrlPw
+jdbc:mysql://db:3306/shop?user=app&password=JdbcPw7&useSSL=false	JdbcPw7
+jdbc:oracle:thin:scott/T1gerPw@db:1521:orcl	T1gerPw
+Server=sql;Database=shop;User Id=sa;Password=NetPw9x;TrustServerCertificate=true	NetPw9x
+host=db port=5432 user=app password=KwPgPw1 dbname=shop sslmode=disable	KwPgPw1
+DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=AzK3yBase64Value==;EndpointSuffix=core.windows.net	AzK3yBase64Value
+https://acct.blob.core.windows.net/c/f?sv=2022-11-02&se=2026-12-31&sig=AzSasSig0123%3D	AzSasSig0123
+# Quoted values with spaces and other config syntaxes
+password: "my long passphrase"	long passphrase
+api_key = 'two words'	two words
+:password => "RubyPw1"	RubyPw1
+PlainLoginModule required username="kafka" password="KafkaJaas1";	KafkaJaas1
+export AWS_SECRET_ACCESS_KEY="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"	wJalrXUtnFEMI
+pass=Sh0rtKey1 user=bob	Sh0rtKey1
+# HTTP headers
+Cookie: JSESSIONID=8F2A7C1D9E; remember_me=Ck1eRem	Ck1eRem
+Set-Cookie: session=S3ssionVal1; Path=/; HttpOnly	S3ssionVal1
+Authorization: Digest username="u", response="6629fae49393a05397450978507c4ef1"	6629fae49393a05397450978507c4ef1
+Proxy-Authorization: Basic dXNlcjpwcm94eXB3	dXNlcjpwcm94eXB3
+# Well-known token formats
+key AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW in config	AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW
+glpat-AbCdEfGhIjKlMnOpQrSt used	glpat-AbCdEfGhIjKlMnOpQrSt
+stripe sk_live_51HaBcDeFgHiJkLmNoPq	sk_live_51HaBcDeFgHiJkLmNoPq
+npm_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789 in .npmrc	npm_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789
+docker login with dckr_pat_AbCdEfGhIjKlMnOpQrSt12	dckr_pat_AbCdEfGhIjKlMnOpQrSt12
+SENDGRID SG.AbCdEfGhIjKlMnOpQrStUv.WxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz0	WxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz0
+webhook https://hooks.slack.com/services/T0123ABCD/B0456EFGH/aBcDeFgHiJkLmNoPqRsTuVwX	aBcDeFgHiJkLmNoPqRsTuVwX

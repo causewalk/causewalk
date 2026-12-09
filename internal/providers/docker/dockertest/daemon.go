@@ -275,6 +275,8 @@ type Fixture struct {
 	OOMKilled               bool
 	Labels                  map[string]string
 	Ports                   map[string][]map[string]string // "5432/tcp" → [{"HostIp":..,"HostPort":..}]
+	// ProbeOutput overrides the last health probe output; StateError sets State.Error.
+	ProbeOutput, StateError string
 }
 
 // Add registers the fixture with the daemon.
@@ -286,13 +288,17 @@ func (d *Daemon) Add(f Fixture) {
 	}
 	state := map[string]any{
 		"Status": f.Status, "Running": f.Status == "running", "Restarting": f.Status == "restarting",
-		"OOMKilled": f.OOMKilled, "ExitCode": f.ExitCode, "Error": "",
+		"OOMKilled": f.OOMKilled, "ExitCode": f.ExitCode, "Error": f.StateError,
 		"StartedAt": "2026-12-09T08:00:00.123456789Z", "FinishedAt": "0001-01-01T00:00:00Z",
 	}
 	if f.Health != "" {
+		probe := f.ProbeOutput
+		if probe == "" {
+			probe = "  curl: (7) Failed to connect to localhost port 8080  \n"
+		}
 		state["Health"] = map[string]any{
 			"Status": f.Health, "FailingStreak": 3,
-			"Log": []map[string]any{{"ExitCode": 1, "Output": "  curl: (7) Failed to connect to localhost port 8080  \n"}},
+			"Log": []map[string]any{{"ExitCode": 1, "Output": probe}},
 		}
 	}
 	ports := map[string]any{}

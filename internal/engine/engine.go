@@ -160,7 +160,38 @@ func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, e
 		})
 	}
 	r.Findings = e.diag.Diagnose(diagnostics.Input{Services: r.Services, Observations: r.Observations, Edges: r.Edges})
+	if e.settings.RedactSecrets {
+		redactDerived(&r)
+	}
 	return r, nil
+}
+
+// redactDerived is a second pass over text derived from already redacted data
+// (edge and finding evidence, link reasons, steps). Inputs were redacted in
+// Scan; this guards against a rule or detector echoing something new, e.g. a
+// regex group that spans a mask boundary.
+func redactDerived(r *model.Report) {
+	for i := range r.Edges {
+		r.Edges[i].Evidence = security.String(r.Edges[i].Evidence)
+	}
+	for i := range r.Gaps {
+		r.Gaps[i].Reason = security.String(r.Gaps[i].Reason)
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		for j := range f.Evidence {
+			f.Evidence[j].Text = security.String(f.Evidence[j].Text)
+		}
+		for j := range f.LinkReasons {
+			f.LinkReasons[j] = security.String(f.LinkReasons[j])
+		}
+		for _, steps := range [][]model.Step{f.Recommendation, f.Verification} {
+			for j := range steps {
+				steps[j].Text = security.String(steps[j].Text)
+				steps[j].Command = security.String(steps[j].Command)
+			}
+		}
+	}
 }
 
 type targetResult struct {
@@ -185,6 +216,9 @@ func (res *targetResult) redact() {
 	}
 	kept := res.observations[:0]
 	for _, o := range res.observations {
+		if o.Kind == model.ObsContainerLogs {
+			o = redactLogLines(o)
+		}
 		data, ok := security.JSON(o.Data)
 		if !ok {
 			res.gaps = append(res.gaps, model.CapabilityGap{
@@ -203,6 +237,29 @@ func (res *targetResult) redact() {
 	for i := range res.errors {
 		res.errors[i].Message = security.String(res.errors[i].Message)
 	}
+}
+
+// redactLogLines masks secrets that span several lines of one log (a PEM key
+// printed line by line). Per-string redaction in security.JSON runs afterwards.
+// A payload that does not decode is left to security.JSON, which drops what it
+// cannot parse.
+func redactLogLines(o model.Observation) model.Observation {
+	var logs model.ContainerLogs
+	if err := o.Decode(&logs); err != nil {
+		return o
+	}
+	texts := make([]string, len(logs.Lines))
+	for i, l := range logs.Lines {
+		texts[i] = l.Text
+	}
+	for i, t := range security.Lines(texts) {
+		logs.Lines[i].Text = t
+	}
+	redone, err := model.NewObservation(o.Target, o.Provider, o.Kind, o.Service, o.At, logs)
+	if err != nil {
+		return o
+	}
+	return redone
 }
 
 func collectOptions(req ScanRequest, s model.Settings) discovery.CollectOptions {
