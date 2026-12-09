@@ -1,0 +1,217 @@
+package diagnostics_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
+	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/stackdoctor/stackdoctor/rules"
+)
+
+// Scenario files live in testdata/scenarios/<rule-id>/<case>/scenario.yaml.
+// A case is positive when it expects findings and negative when expect is empty.
+// Only findings of the scenario's own rule are compared, so adding rules never
+// breaks other rules' scenarios.
+const scenarioRoot = "../../testdata/scenarios"
+
+type scenario struct {
+	Description string           `yaml:"description"`
+	Source      string           `yaml:"source"`
+	CollectedAt time.Time        `yaml:"collected_at"`
+	Services    []scenarioSvc    `yaml:"services"`
+	Expect      []expectedResult `yaml:"expect"`
+}
+
+type scenarioSvc struct {
+	Name   string         `yaml:"name"`
+	Type   string         `yaml:"type"`
+	State  map[string]any `yaml:"state"`
+	Logs   []scenarioLog  `yaml:"logs"`
+	Events *struct {
+		Since     string          `yaml:"since"`
+		Truncated bool            `yaml:"truncated"`
+		List      []scenarioEvent `yaml:"list"`
+	} `yaml:"events"`
+}
+
+type scenarioLog struct {
+	At     string `yaml:"at"` // relative to collected_at, e.g. "-2m"
+	Stream string `yaml:"stream"`
+	Text   string `yaml:"text"`
+}
+
+type scenarioEvent struct {
+	At       string `yaml:"at"`
+	Action   string `yaml:"action"`
+	ExitCode *int   `yaml:"exit_code"`
+	Health   string `yaml:"health"`
+}
+
+type expectedResult struct {
+	Service    string `yaml:"service"`
+	Severity   string `yaml:"severity"`
+	Confidence string `yaml:"confidence"`
+}
+
+func rel(t *testing.T, base time.Time, s string) time.Time {
+	t.Helper()
+	if s == "" {
+		return base
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		t.Fatalf("relative time %q: %v", s, err)
+	}
+	return base.Add(d)
+}
+
+func (sc scenario) input(t *testing.T) diagnostics.Input {
+	t.Helper()
+	const target = "scenario"
+	var in diagnostics.Input
+	obs := func(svc model.ServiceID, kind string, payload any) {
+		o, err := model.NewObservation(target, "docker", kind, svc, sc.CollectedAt, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Observations = append(in.Observations, o)
+	}
+	for _, s := range sc.Services {
+		id := model.MustServiceID(target, model.KindContainer, s.Name)
+		in.Services = append(in.Services, model.Service{
+			ID: id, Target: target, Name: s.Name, Kind: model.KindContainer, Type: s.Type, TypeSource: model.TypeFromImage,
+		})
+		if s.State != nil {
+			// YAML → JSON → model type, so scenarios use the public JSON field names.
+			b, err := json.Marshal(s.State)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dec := json.NewDecoder(strings.NewReader(string(b)))
+			dec.DisallowUnknownFields()
+			var st model.ContainerState
+			if err := dec.Decode(&st); err != nil {
+				t.Fatalf("service %s state: %v", s.Name, err)
+			}
+			obs(id, model.ObsContainerState, st)
+		}
+		if s.Logs != nil {
+			l := model.ContainerLogs{Since: sc.CollectedAt.Add(-30 * time.Minute), Tail: 500, Lines: []model.LogLine{}}
+			for _, line := range s.Logs {
+				stream := line.Stream
+				if stream == "" {
+					stream = "stdout"
+				}
+				l.Lines = append(l.Lines, model.LogLine{At: rel(t, sc.CollectedAt, line.At), Stream: stream, Text: line.Text})
+			}
+			obs(id, model.ObsContainerLogs, l)
+		}
+		if s.Events != nil {
+			e := model.ContainerEvents{Since: rel(t, sc.CollectedAt, s.Events.Since), Until: sc.CollectedAt, Truncated: s.Events.Truncated, Events: []model.ContainerEvent{}}
+			for _, ev := range s.Events.List {
+				e.Events = append(e.Events, model.ContainerEvent{At: rel(t, sc.CollectedAt, ev.At), Action: ev.Action, ExitCode: ev.ExitCode, Health: ev.Health})
+			}
+			obs(id, model.ObsContainerEvents, e)
+		}
+	}
+	return in
+}
+
+func loadScenario(t *testing.T, path string) scenario {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(string(b)))
+	dec.KnownFields(true)
+	var sc scenario
+	if err := dec.Decode(&sc); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	if sc.CollectedAt.IsZero() || sc.Description == "" {
+		t.Fatalf("%s: description and collected_at are required", path)
+	}
+	return sc
+}
+
+func TestScenarios(t *testing.T) {
+	t.Parallel()
+	builtin, err := diagnostics.LoadFS(rules.Builtin(), "builtin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng, err := diagnostics.New(builtin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	positive, negative := map[string]int{}, map[string]int{}
+	files, err := filepath.Glob(filepath.Join(scenarioRoot, "*", "*", "scenario.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		ruleID := filepath.Base(filepath.Dir(filepath.Dir(f)))
+		caseName := filepath.Base(filepath.Dir(f))
+		sc := loadScenario(t, f)
+		if len(sc.Expect) > 0 {
+			positive[ruleID]++
+		} else {
+			negative[ruleID]++
+		}
+		t.Run(ruleID+"/"+caseName, func(t *testing.T) {
+			var got []string
+			for _, fd := range eng.Diagnose(sc.input(t)) {
+				if fd.RuleID != ruleID {
+					continue
+				}
+				_, _, name, _ := fd.Services[0].Parts()
+				got = append(got, fmt.Sprintf("%s %s %s", name, fd.Severity, fd.Confidence))
+				if len(fd.Evidence) == 0 {
+					t.Errorf("finding on %s has no evidence", name)
+				}
+			}
+			var want []string
+			for _, e := range sc.Expect {
+				want = append(want, fmt.Sprintf("%s %s %s", e.Service, e.Severity, e.Confidence))
+			}
+			sort.Strings(got)
+			sort.Strings(want)
+			if strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("%s\nfindings:\n  %s\nwant:\n  %s", sc.Description, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+			}
+		})
+	}
+
+	// AGENTS.md §6: every rule ships with at least one positive and one negative scenario.
+	for _, r := range builtin {
+		if positive[r.ID] == 0 || negative[r.ID] == 0 {
+			t.Errorf("rule %s needs ≥1 positive and ≥1 negative scenario (has %d/%d) in %s/%s/",
+				r.ID, positive[r.ID], negative[r.ID], scenarioRoot, r.ID)
+		}
+	}
+	for id := range positive {
+		if !hasRule(builtin, id) {
+			t.Errorf("scenarios for unknown rule %s", id)
+		}
+	}
+}
+
+func hasRule(rs []*diagnostics.Rule, id string) bool {
+	for _, r := range rs {
+		if r.ID == id {
+			return true
+		}
+	}
+	return false
+}

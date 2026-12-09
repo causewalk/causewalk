@@ -22,8 +22,8 @@ make e2e     # optional, needs Docker
 
 This is the best first contribution. Follow [AGENTS.md §6](AGENTS.md#6-how-to-add-a-diagnostic-rule-most-common-task):
 
-- One YAML file under `rules/<provider>/`.
-- At least one **positive** and one **negative** scenario under `testdata/scenarios/<rule-id>/`.
+- One YAML file under `rules/builtin/<provider>/`.
+- At least one **positive** and one **negative** scenario under `testdata/scenarios/<rule-id>/<case>/scenario.yaml`.
 - Use real (redacted) log lines and note the software version they came from.
 - Recommendations must be safe: back up before anything that touches data.
 

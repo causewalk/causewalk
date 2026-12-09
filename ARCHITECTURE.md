@@ -289,7 +289,9 @@ Observations + Graph
              Report
 ```
 
-### 7.1 YAML rule format (`rules/**/*.yaml`)
+### 7.1 YAML rule format (`rules/builtin/<provider>/<name>.yaml`)
+
+Built-in rules are embedded with `go:embed` (package `rules`), loaded and validated by `internal/diagnostics` (`ParseRule`, `LoadFS`, `LoadPaths`). Parsing is strict: unknown fields, invalid enums, regexes that match the empty string, empty `contains_any` entries, uncollected event actions and missing recommendations are errors, reported with file name and line.
 
 ```yaml
 id: redis.aof-corruption
@@ -330,7 +332,19 @@ references:
   - https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
 ```
 
-Supported matchers in v0.1: `service_type`, `logs.contains_any`, `logs.regex`, `logs.within`, `state.status`, `state.health`, `state.exit_code`, `state.oom_killed`, `state.restart_count` (with `eq/gte/lte`), `events.type`. Anything beyond this → Go detector. The rule schema is versioned and validated at load time and in CI.
+Supported matchers (v0.1):
+
+| Condition | Fields |
+|---|---|
+| `logs` | `contains_any`, `regex` (RE2, string or list), `ignore_case`, `within` (duration before collection), `stream` (`stdout`/`stderr`) |
+| `state` | `status`, `health` (only while running: Docker keeps stale health after a stop), `exit_code`, `restart_count`, `oom_killed`, `running` |
+| `events` | `action` (collected lifecycle events only), `min_count`, `exit_code`, `health` — evaluated inside the observation's real coverage; partial history is stated in the evidence |
+
+Integer fields take a number (= eq) or `{eq, ne, gt, gte, lt, lte}`. Each condition has exactly one of `logs`/`state`/`events`.
+
+Match semantics: `service_type` restricts by service type; every `all` condition must hold; without `all`, at least one `any` condition must hold; with `all`, `any` is corroboration — if none holds the finding is still raised with confidence lowered one level. Missing observations make a condition false, never true. Recommendation/verification steps are a string or `{text, command}`.
+
+Anything beyond this → Go `Detector` (`ID()`, `Name()`, `Detect(*Snapshot) []model.Finding`, pure). The rule schema is versioned and validated at load time and in CI (`make rules`).
 
 Evidence = the matching log lines/state fields, capped at N per finding (default 5), redacted.
 
@@ -446,7 +460,7 @@ stackdoctor/
 │   ├── tui/
 │   └── mcp/
 ├── pkg/sdk/                  # public provider API (stabilised in v0.4)
-├── rules/                    # built-in YAML rules, embedded via go:embed
+├── rules/builtin/<provider>/  # built-in YAML rules, embedded via go:embed (package rules)
 ├── testdata/
 │   ├── scenarios/            # recorded observations + expected findings (golden)
 │   ├── compose/              # docker-compose stacks that reproduce failures (e2e)
@@ -480,7 +494,7 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | Layer | Approach |
 |---|---|
 | Unit | Table-driven tests per package. Diagnostics tested on in-memory observations. |
-| **Scenario (golden)** | `testdata/scenarios/<name>/observations.json` + `expected.json`. Engine runs diagnostics offline and compares findings. Every rule ships with ≥ 1 positive and ≥ 1 negative scenario. |
+| **Scenario** | `testdata/scenarios/<rule-id>/<case>/scenario.yaml`: services with state, logs (times relative to `collected_at`) and events, plus the expected findings of that rule (empty = negative case). Diagnostics run offline; only the scenario's own rule is compared, so new rules never break old scenarios. The test fails if a built-in rule lacks a positive or a negative case. |
 | Connection | SSH tested against an in-process `x/crypto/ssh` server; allowlist fuzzed. |
 | E2E (opt-in, `-tags e2e`) | `testdata/compose/<scenario>/docker-compose.yml` reproduces a real failure (corrupt AOF, OOM, port conflict); `stackdoctor diagnose -o json` asserted. Runs in CI on Linux. |
 | Redaction | Corpus of secrets must never appear in any output format. |

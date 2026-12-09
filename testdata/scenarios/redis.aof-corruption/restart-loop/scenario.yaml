@@ -1,0 +1,20 @@
+description: Redis 7 in a restart loop because the incremental AOF file is corrupted (the incident from the PRD).
+source: Log format of Redis 7.2 multi-part AOF loading; message text from redis/src/aof.c.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 14, restart_policy: always }
+    logs:
+      - { at: -2m, text: "1:C 09 Dec 2026 08:58:01.123 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo" }
+      - { at: -2m, text: "1:M 09 Dec 2026 08:58:01.126 * Reading RDB base file on AOF loading..." }
+      - { at: -2m, text: "1:M 09 Dec 2026 08:58:01.127 * DB loaded from base file appendonly.aof.1.base.rdb: 0.001 seconds" }
+      - { at: -2m, text: "1:M 09 Dec 2026 08:58:01.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>" }
+    events:
+      since: -4m
+      truncated: true
+      list:
+        - { at: -2m, action: die, exit_code: 1 }
+        - { at: -2m, action: restart }
+expect:
+  - { service: redis, severity: critical, confidence: high }

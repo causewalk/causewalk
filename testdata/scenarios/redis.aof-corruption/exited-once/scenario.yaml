@@ -1,0 +1,11 @@
+description: Redis without a restart policy failed once on a truncated AOF; no restart loop, so the finding is raised with lower confidence.
+source: Message text from redis/src/aof.c (aof-load-truncated no).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: cache
+    type: redis
+    state: { status: exited, running: false, exit_code: 1, restart_count: 0 }
+    logs:
+      - { at: -10m, text: "1:M 09 Dec 2026 08:50:00.001 # Unexpected end of file reading the append only file appendonly.aof.3.incr.aof. You can: 1) Make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>. 2) Alternatively you can set the 'aof-load-truncated' configuration option to yes and restart the server." }
+expect:
+  - { service: cache, severity: critical, confidence: medium }

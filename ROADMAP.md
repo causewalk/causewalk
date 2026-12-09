@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **5 / 31 milestones**
+Progress: **6 / 31 milestones**
 
 ---
 
@@ -45,7 +45,8 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *AC:* `scan -t <alias>` works against a test VM with nothing installed on it; unknown host key is refused with fingerprint shown.
 - [x] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
   *Verified 2026-12-09* on the real server: logs from 40 containers (3699 lines in 2 h, no gaps). Events revealed that dockerd's 256-event replay buffer is flooded by healthcheck `exec_*` events (248 in the buffer, all exec), so a 2 h window is really a few minutes; observations now report their actual coverage. Restart/OOM history must come from container state, not events.
-- [ ] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
+- [x] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
+  *Done 2026-12-09:* strict parser with file/line errors, logs/state/events matchers, `any` as corroboration, Go `Detector` interface, `rules list|show|validate`, scenario harness enforcing positive + negative cases. First rule `redis.aof-corruption` shipped (counts toward M1.7).
 - [ ] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
 - [ ] **M1.7 Built-in rules (10–15)** — initial set:

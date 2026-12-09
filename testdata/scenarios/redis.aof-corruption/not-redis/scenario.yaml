@@ -1,0 +1,10 @@
+description: An application that quotes the Redis error in its own log is not Redis; the rule is scoped to service_type redis.
+source: Synthetic.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: running, running: true, restart_count: 5 }
+    logs:
+      - { at: -1m, stream: stderr, text: "ERROR c.e.Cache - redis replied: Bad file format reading the append only file" }
+expect: []

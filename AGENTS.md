@@ -68,14 +68,15 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 
 ## 6. How to add a diagnostic rule (most common task)
 
-1. Prefer YAML. Create `rules/<provider>/<name>.yaml`; `id` is `<provider>.<kebab-name>` and must be unique.
+1. Prefer YAML. Create `rules/builtin/<provider>/<name>.yaml`; `id` is `<provider>.<kebab-name>` and must be unique. `stackdoctor rules validate <file>` checks it.
 2. Use only supported matchers (ARCHITECTURE §7.1). If you need more logic, write a Go `Detector` in `internal/providers/<name>/detectors.go` instead of extending the DSL ad hoc.
 3. Set `role: cause | symptom | either` correctly — correlation depends on it.
 4. Recommendations must be **safe and ordered**: backup before any data-touching step; no destructive command without a preceding backup/verify step; mark commands clearly as "run manually".
-5. Add scenarios:
-   - `testdata/scenarios/<rule-id>/positive/` — `observations.json` + `expected.json`
-   - `testdata/scenarios/<rule-id>/negative/` — similar logs that must **not** match
-   Use real log lines (redacted) from the technology's actual output where possible; cite the source version in `scenario.yaml`.
+5. Add scenarios in `testdata/scenarios/<rule-id>/<case>/scenario.yaml` (see `redis.aof-corruption` for the format):
+   - at least one positive case (`expect:` lists the findings: service, severity, confidence)
+   - at least one negative case (`expect: []`) with similar but harmless data
+   Use real log lines (redacted) from the technology's actual output where possible; cite the source in `source:`.
+   History (restart loops, past OOMs) must come from `state`, not `events`: dockerd's event buffer often covers only minutes.
 6. `make rules test`.
 
 ## 7. How to add a provider

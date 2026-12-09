@@ -1,0 +1,12 @@
+description: Healthy Redis loading its AOF normally must not be flagged, even though the lines mention the AOF.
+source: Normal Redis 7.2 startup log.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    state: { status: running, running: true, health: healthy, restart_count: 0 }
+    logs:
+      - { at: -20m, text: "1:M 09 Dec 2026 08:40:00.010 * Reading RDB base file on AOF loading..." }
+      - { at: -20m, text: "1:M 09 Dec 2026 08:40:00.012 * DB loaded from append only file: 0.004 seconds" }
+      - { at: -20m, text: "1:M 09 Dec 2026 08:40:00.012 * Ready to accept connections tcp" }
+expect: []

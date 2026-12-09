@@ -1,0 +1,41 @@
+id: redis.aof-corruption
+version: 1
+name: Redis AOF corruption
+description: >
+  Redis cannot load its append-only file (AOF) and exits during startup. With a
+  restart policy this becomes a restart loop and every service that depends on
+  Redis fails with connection errors.
+severity: critical
+confidence: high
+role: cause
+tags: [redis, persistence, data]
+
+match:
+  service_type: redis
+  all:
+    - logs:
+        contains_any:
+          # Redis 7+ (multi-part AOF) and older single-file AOF
+          - "Bad file format reading the append only file"
+          # truncated AOF with aof-load-truncated no
+          - "Unexpected end of file reading the append only file"
+  any:
+    - state:
+        status: restarting
+    - state:
+        restart_count: { gte: 3 }
+    - events:
+        action: die
+        exit_code: { ne: 0 }
+
+recommendation:
+  - Stop the automatic restarts first (set the restart policy to "no" or stop the container) so nothing touches the data volume while you investigate.
+  - Back up the whole Redis data directory (including appendonlydir/) before any repair.
+  - text: Check the AOF on the backup copy, not on the original.
+    command: redis-check-aof appendonlydir/appendonly.aof.manifest
+  - Decide between truncating the damaged tail (redis-check-aof --fix) and restoring from an RDB snapshot; both can lose recent writes.
+verification:
+  - Redis is running and its health check is healthy for at least 2 minutes.
+  - Services that depend on Redis are healthy again.
+references:
+  - https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
