@@ -79,8 +79,8 @@ type Observation struct {
     Target    string
     Provider  string
     Kind      string             // "container.state", "container.logs", "host.disk", ...
-    At        time.Time
-    Data      any                // typed per Kind (see model/observations.go)
+    At        time.Time          // always UTC
+    Data      json.RawMessage    // typed per Kind; NewObservation encodes, Decode decodes
 }
 
 type Edge struct {
@@ -91,18 +91,20 @@ type Edge struct {
 }
 
 type Finding struct {
-    ID             string        // deterministic hash(rule, services, window)
+    ID             string        // model.FindingID: hash(rule, sorted services) → stable across runs
     RuleID         string        // "redis.aof-corruption"
     Title          string
     Severity       Severity      // info | warning | error | critical
     Confidence     Confidence
+    Role           Role          // cause | symptom | either (from the rule)
     Services       []ServiceID   // directly affected
     Evidence       []Evidence
-    Recommendation []Step
+    Recommendation []Step        // Step{Text, Command}: shown, never executed
     Verification   []Step
     RootCause      bool          // set by correlation
     CausedBy       []string      // finding IDs upstream
     Impacts        []string      // finding IDs downstream
+    LinkReasons    []string      // plain-language explanation of each correlation link
 }
 
 type Evidence struct {
@@ -117,7 +119,12 @@ type CapabilityGap struct {      // what we could NOT check, and why
 }
 ```
 
-All model types are JSON-serializable; the JSON form is the public output schema (versioned, `schema_version` at the top of every report).
+All model types are JSON-serializable; the JSON form is the public output schema. Every machine-readable output is wrapped in `model.Report` (`schema_version`, `stackdoctor_version`, `generated_at`, `targets`, `services`, `edges`, `observations`, `findings`, `gaps`, `errors`).
+
+- Enums (severity, confidence, kinds, sources, roles) serialise as strings and **reject unknown values** on decode.
+- Names (targets, services) match `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`; `ServiceID` is `<target>/<kind>/<name>`.
+- Durations serialise as Go duration strings (`"10s"`).
+- The reference example lives in `internal/model/testdata/report.golden.json` (the Redis AOF story) and is checked by a golden test: any schema change shows up as a reviewed diff.
 
 ## 3. Connection layer (`internal/connection`)
 

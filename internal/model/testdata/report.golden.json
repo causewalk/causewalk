@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "stackdoctor_version": "0.1.0",
+  "generated_at": "2026-12-09T09:30:05Z",
+  "workspace": "kfks",
+  "targets": [
+    "prod-app"
+  ],
+  "services": [
+    {
+      "id": "prod-app/container/kfks-redis-1",
+      "target": "prod-app",
+      "name": "redis",
+      "kind": "container",
+      "type": "redis",
+      "type_source": "image",
+      "project": "kfks",
+      "image": "redis:8-alpine",
+      "labels": {
+        "com.docker.compose.project": "kfks",
+        "com.docker.compose.service": "redis"
+      }
+    },
+    {
+      "id": "prod-app/container/kfks-backend-1",
+      "target": "prod-app",
+      "name": "backend",
+      "kind": "container",
+      "type": "spring-boot",
+      "type_source": "label",
+      "project": "kfks",
+      "image": "my-company/backend:1.5.0",
+      "labels": {
+        "stackdoctor.type": "spring-boot"
+      },
+      "meta": {
+        "env": {
+          "REDIS_HOST": "redis",
+          "REDIS_PASSWORD": "****"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "prod-app/container/kfks-backend-1",
+      "to": "prod-app/container/kfks-redis-1",
+      "source": "compose_depends_on",
+      "confidence": "high",
+      "evidence": "backend depends_on redis"
+    }
+  ],
+  "observations": [
+    {
+      "service": "prod-app/container/kfks-redis-1",
+      "target": "prod-app",
+      "provider": "docker",
+      "kind": "container.state",
+      "at": "2026-12-09T09:30:00Z",
+      "data": {
+        "exit_code": 1,
+        "restart_count": 14,
+        "status": "restarting"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "f_640c606b2c73",
+      "rule_id": "redis.aof-corruption",
+      "title": "Redis AOF corruption",
+      "severity": "critical",
+      "confidence": "high",
+      "role": "cause",
+      "services": [
+        "prod-app/container/kfks-redis-1"
+      ],
+      "evidence": [
+        {
+          "service": "prod-app/container/kfks-redis-1",
+          "source": "state",
+          "at": "2026-12-09T09:30:00Z",
+          "text": "container state: restarting (restarts: 14)"
+        },
+        {
+          "service": "prod-app/container/kfks-redis-1",
+          "source": "logs",
+          "at": "2026-12-09T09:29:58Z",
+          "text": "Bad file format reading the append only file appendonly.aof.1.incr.aof"
+        }
+      ],
+      "recommendation": [
+        {
+          "text": "Back up the Redis data volume before any repair."
+        },
+        {
+          "text": "Validate the AOF on a copy.",
+          "command": "redis-check-aof appendonlydir/appendonly.aof.manifest"
+        }
+      ],
+      "verification": [
+        {
+          "text": "Redis is running and healthy for at least 2 minutes."
+        }
+      ],
+      "root_cause": true,
+      "impacts": [
+        "f_002f192a8de7"
+      ]
+    },
+    {
+      "id": "f_002f192a8de7",
+      "rule_id": "app.connection-refused",
+      "title": "Connection refused to redis",
+      "severity": "error",
+      "confidence": "high",
+      "role": "symptom",
+      "services": [
+        "prod-app/container/kfks-backend-1"
+      ],
+      "evidence": [
+        {
+          "service": "prod-app/container/kfks-backend-1",
+          "source": "logs",
+          "at": "2026-12-09T09:30:02Z",
+          "text": "Unable to connect to Redis; nested exception is io.lettuce.core.RedisConnectionException"
+        }
+      ],
+      "root_cause": false,
+      "caused_by": [
+        "f_640c606b2c73"
+      ],
+      "link_reasons": [
+        "backend depends on redis (compose_depends_on, high) and its errors began 4s after redis restarts"
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "target": "prod-app",
+      "provider": "linux",
+      "check": "journal.errors",
+      "reason": "user deploy cannot read the systemd journal (add to systemd-journal group)"
+    }
+  ]
+}

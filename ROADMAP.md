@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **1 / 31 milestones**
+Progress: **2 / 31 milestones**
 
 ---
 
@@ -25,7 +25,7 @@ Goal: a repository an agent or contributor can work in productively from day one
 - [ ] **M0.1 Name & identity check** — GitHub org/repo, Homebrew formula name, domain, trademark search for "StackDoctor". Decide before first public push.
 - [x] **M0.2 Repo skeleton** — `go.mod`, layout from ARCHITECTURE §12, `Makefile` (`build`, `test`, `lint`, `e2e`), `.golangci.yml`, Apache-2.0 `LICENSE`, `README.md`, `CONTRIBUTING.md`.
 - [ ] **M0.3 CI** — GitHub Actions: `go test ./...`, `golangci-lint`, rule schema validation, scenario tests; matrix linux/macos.
-- [ ] **M0.4 Core model & JSON schema** — `internal/model` types and `schema_version: 1`.
+- [x] **M0.4 Core model & JSON schema** — `internal/model` types and `schema_version: 1`.
 
 **Exit criteria:** `make build test lint` green on an empty-but-wired skeleton; `stackdoctor version` works.
 
