@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/stackdoctor/stackdoctor/internal/report"
 )
 
 // corpusEntry is one line of testdata/redaction/corpus.txt.
@@ -96,6 +97,37 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 			if strings.Contains(all, s) {
 				t.Errorf("%v: secret %q leaked", args, s)
 			}
+		}
+	}
+
+	// The TUI renders the same report through the per-service views.
+	var fake fakeTUI
+	deps := testDeps(d.Host())
+	deps.interactive = func() bool { return true }
+	deps.runTUI = fake.run
+	runWith([]string{"tui"}, &bytes.Buffer{}, &bytes.Buffer{}, deps)
+	var screens bytes.Buffer
+	for _, style := range []report.Style{{}, {Color: true}} {
+		for _, e := range report.Outline(fake.report, report.TextOptions{Now: now, Style: style}) {
+			screens.WriteString(e.Text + "\n")
+		}
+		for _, svc := range fake.report.Services {
+			opt := report.ServiceOptions{Now: now, Style: style, LogLines: 1000}
+			_ = report.ServiceText(&screens, fake.report, svc.ID, opt)
+			_ = report.LogsText(&screens, fake.report, svc.ID, opt)
+		}
+	}
+	if !strings.Contains(screens.String(), "****") {
+		t.Fatalf("tui: no mask in the service views; did the data reach them?\n%s", screens.String())
+	}
+	for _, c := range corpus {
+		if strings.Contains(screens.String(), c.secret) {
+			t.Errorf("tui: secret %q leaked", c.secret)
+		}
+	}
+	for _, sec := range []string{"Xy7pQ2vL", "Mg0Flag", "R3disUrlPw"} {
+		if strings.Contains(screens.String(), sec) {
+			t.Errorf("tui: secret %q leaked", sec)
 		}
 	}
 

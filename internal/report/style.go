@@ -53,6 +53,34 @@ func (s Style) severity(sev model.Severity) string {
 	}
 }
 
+// colorFor colours text with the colour of a severity.
+func (s Style) colorFor(sev model.Severity, text string) string {
+	switch sev {
+	case model.SeverityCritical:
+		return s.wrap(ansiBold+ansiRed, text)
+	case model.SeverityError:
+		return s.red(text)
+	case model.SeverityWarning:
+		return s.yellow(text)
+	default:
+		return s.cyan(text)
+	}
+}
+
+// marker is a one-character severity sign for lists, readable without colour.
+func (s Style) marker(sev model.Severity) string {
+	switch sev {
+	case model.SeverityCritical:
+		return s.colorFor(sev, "‼")
+	case model.SeverityError:
+		return s.colorFor(sev, "✗")
+	case model.SeverityWarning:
+		return s.colorFor(sev, "!")
+	default:
+		return s.colorFor(sev, "i")
+	}
+}
+
 // ok and fail are the ✓ / ✗ markers.
 func (s Style) ok() string   { return s.green("✓") }
 func (s Style) fail() string { return s.red("✗") }

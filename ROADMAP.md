@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **12 / 31 milestones**
+Progress: **13 / 31 milestones**
 
 ---
 
@@ -88,7 +88,8 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
 
 Goal: interactive exploration, multi-host workspaces and change awareness.
 
-- [ ] **M2.1 Bubble Tea TUI** — workspace tree, service detail, logs, findings, keyboard help (`↑↓ Enter D S`).
+- [x] **M2.1 Bubble Tea TUI** — workspace tree, service detail, logs, findings, keyboard help (`↑↓ Enter D S`).
+  *Done 2026-12-09:* `stackdoctor tui` and bare `stackdoctor` on a terminal; tree with severity markers and live preview, service detail, logs (container output or journal), diagnosis screen, help; `↑↓ Enter l D S Esc r ? q`; async, cancellable loads; rendered through `internal/report` so redaction and wording match `diagnose`. Checked in a real terminal against a 40-container SSH host.
 - [ ] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
 - [ ] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
 - [ ] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).

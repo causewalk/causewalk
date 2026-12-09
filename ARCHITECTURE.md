@@ -445,7 +445,12 @@ Text output is coloured only on a terminal (`--color auto|always|never`, `NO_COL
 
 ### TUI (`internal/tui`)
 
-Bubble Tea + Lip Gloss. Views: workspace tree (env → target → services), service detail (state, logs, edges), findings list, graph (ASCII), diff. The TUI holds no logic beyond view state; it calls `engine` asynchronously (`tea.Cmd`).
+Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `stackdoctor tui` or by `stackdoctor` without arguments when stdin and stdout are terminals; elsewhere it refuses with a usage error (exit 2) so scripts never hang.
+
+- The TUI holds view state only (screen, cursor, scroll). It gets data through `tui.Options.Load`, which the CLI wires to `engine.Diagnose`; the call runs as a `tea.Cmd`, is cancelled on quit, and results of a superseded load are dropped.
+- Every screen is rendered by `internal/report`, so the TUI shows the same redacted data as `diagnose`: `report.Outline` (tree), `report.ServiceText` (detail and preview), `report.LogsText`, `report.DiagnoseText`.
+- Screens (implemented): services (tree target → host / failed units / Compose projects → services, with severity markers, plus a preview of the selected service), service detail (state, dependencies with source and confidence, findings with evidence and steps, recent logs), logs (all collected lines; journal entries for hosts and units), diagnosis. Planned: graph (M2.2), diff (M2.4), environments (M2.3).
+- Keys: `↑↓`/`jk` move, `Enter` details, `l` logs, `D` diagnosis, `S` services, `Esc` back, `r` rescan, `?` help, `q` quit.
 
 ### MCP (`internal/mcp`)
 
@@ -502,7 +507,7 @@ stackdoctor/
 | Purpose | Library |
 |---|---|
 | CLI | `github.com/spf13/cobra` |
-| TUI | `github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles` |
+| TUI | `charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `github.com/charmbracelet/x/ansi` (ANSI-aware wrap/truncate; already a Bubble Tea dependency). `bubbles` is not needed yet: the pager and spinner are a few lines each |
 | Docker | Own minimal GET-only Engine API client (`internal/providers/docker/client.go`), see ADR-008 |
 | SSH | `golang.org/x/crypto/ssh`, `.../knownhosts`, `.../agent`; `github.com/kevinburke/ssh_config` |
 | Postgres | `github.com/jackc/pgx/v5` |

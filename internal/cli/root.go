@@ -48,7 +48,11 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// The TUI becomes the default for interactive terminals in v0.2.
+			// In a terminal, no arguments opens the TUI; in scripts and pipes, help.
+			if d.interactive != nil && d.interactive() {
+				f := defaultCollectFlags()
+				return d.tui(cmd.Context(), &f)
+			}
 			return cmd.Help()
 		},
 	}
@@ -56,7 +60,7 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root.SetErr(errOut)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 
-	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d))
+	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d), newTUICmd(d))
 	return root
 }
 

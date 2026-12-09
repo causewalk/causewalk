@@ -6,7 +6,7 @@ An open-source infrastructure diagnostic engine for humans and AI agents.
 
 `Agentless` · `Local-first` · `Read-only` · `AI-optional` · `Extensible`
 
-> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). The TUI and MCP are not built yet. See [ROADMAP.md](ROADMAP.md).
+> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `stackdoctor` (or `stackdoctor tui`) in a terminal to browse services, logs and findings interactively. MCP is not built yet. See [ROADMAP.md](ROADMAP.md).
 
 ---
 

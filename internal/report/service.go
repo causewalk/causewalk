@@ -1,0 +1,386 @@
+package report
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/stackdoctor/stackdoctor/internal/model"
+)
+
+// This file renders per-service views for interactive frontends (the TUI):
+// a workspace outline, the detail of one service and its collected logs.
+// Like the other renderers it only formats an already redacted report.
+
+// OutlineEntry is one row of the workspace tree: a target, a group heading or
+// a service. Service is empty for headings, which cannot be selected.
+type OutlineEntry struct {
+	Depth   int
+	Text    string
+	Service model.ServiceID
+	// Severity is the worst finding on the service, "" when it has none.
+	Severity model.Severity
+}
+
+// Outline lists the report as target → host, failed units, Compose projects →
+// services, in the same order as the scan output.
+func Outline(r model.Report, opt TextOptions) []OutlineEntry {
+	st := opt.Style
+	states := containerStates(r)
+	worst := worstSeverity(r.Findings)
+	var out []OutlineEntry
+	add := func(depth int, s model.Service, label, status string) {
+		marker := " "
+		if sev, ok := worst[s.ID]; ok {
+			marker = st.marker(sev)
+		}
+		text := marker + " " + label
+		if status != "" {
+			text += "  " + status
+		}
+		out = append(out, OutlineEntry{Depth: depth, Text: text, Service: s.ID, Severity: worst[s.ID]})
+	}
+
+	for _, target := range r.Targets {
+		heading := st.bold(target)
+		for _, e := range r.Errors {
+			if e.Target == target {
+				heading += "  " + st.red("✗ "+e.Stage+" failed")
+				break
+			}
+		}
+		out = append(out, OutlineEntry{Text: heading})
+
+		var containers, units []model.Service
+		for _, s := range r.Services {
+			if s.Target != target {
+				continue
+			}
+			switch s.Kind {
+			case model.KindHost:
+				add(1, s, "Linux host", "")
+			case model.KindSystemd:
+				units = append(units, s)
+			case model.KindContainer:
+				containers = append(containers, s)
+			}
+		}
+		if len(units) > 0 {
+			out = append(out, OutlineEntry{Depth: 1, Text: st.dim("failed systemd units")})
+			for _, u := range units {
+				add(2, u, unitName(u), st.red("failed"))
+			}
+		}
+		for _, g := range groupByProject(containers) {
+			title := g.project
+			if title == "" {
+				title = "standalone"
+			}
+			out = append(out, OutlineEntry{Depth: 1, Text: st.dim(title)})
+			width := 0
+			for _, s := range g.services {
+				width = max(width, visibleWidth(displayName(s)))
+			}
+			for _, s := range g.services {
+				name := displayName(s)
+				add(2, s, name+strings.Repeat(" ", width-visibleWidth(name)), outlineStatus(st, states[s.ID], opt.Now))
+			}
+		}
+	}
+	return out
+}
+
+func outlineStatus(st Style, cs model.ContainerState, now time.Time) string {
+	text := colorState(st, cs, stateText(cs, now))
+	if cs.Health != "" && cs.Health != "healthy" {
+		text += " " + colorHealth(st, cs.Health)
+	}
+	return text
+}
+
+// FindingCounts summarises findings by severity, most severe first, e.g.
+// "1 critical · 2 errors". It is "no findings" when there are none.
+func FindingCounts(fs []model.Finding, st Style) string {
+	counts := map[model.Severity]int{}
+	for _, f := range fs {
+		counts[f.Severity]++
+	}
+	var parts []string
+	for i := len(model.Severities) - 1; i >= 0; i-- {
+		sev := model.Severities[i]
+		if n := counts[sev]; n > 0 {
+			word := string(sev)
+			if sev != model.SeverityCritical && sev != model.SeverityInfo {
+				word = plural(n, word)
+			} else {
+				word = fmt.Sprintf("%d %s", n, word)
+			}
+			parts = append(parts, st.colorFor(sev, word))
+		}
+	}
+	if len(parts) == 0 {
+		return st.green("no findings")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// ServiceOptions controls ServiceText and LogsText.
+type ServiceOptions struct {
+	Now   time.Time
+	Style Style
+	// LogLines is how many recent log lines ServiceText shows (0: none).
+	LogLines int
+}
+
+// ServiceText writes everything known about one service: what it is, its
+// state, its dependencies, the findings on it and its most recent logs.
+func ServiceText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOptions) error {
+	p := &printer{w: w}
+	st := opt.Style
+	svcs := servicesByID(r)
+	s, ok := svcs[id]
+	if !ok {
+		p.line("Service %s is not in this report.", id)
+		return p.err
+	}
+	p.line("%s", st.bold(svcLabel(id, svcs)))
+
+	switch s.Kind {
+	case model.KindHost:
+		if h, ok := hostsByTarget(r)[s.Target]; ok {
+			hostBlock(p, h, TextOptions{Now: opt.Now, Style: st})
+		}
+	case model.KindSystemd:
+		p.line("  State:      %s", st.red("failed"))
+		if d, ok := s.Meta["description"].(string); ok && d != "" {
+			p.line("  Unit:       %s", d)
+		}
+	default:
+		containerBlock(p, s, containerStates(r)[id], opt)
+	}
+
+	edges(p, st, id, r.Edges, svcs)
+
+	var mine []model.Finding
+	for _, f := range r.Findings {
+		for _, fs := range f.Services {
+			if fs == id {
+				mine = append(mine, f)
+				break
+			}
+		}
+	}
+	p.line("")
+	if len(mine) == 0 {
+		p.line("%s %s", st.ok(), "No findings on this service.")
+	} else {
+		p.line("%s", st.bold(fmt.Sprintf("Findings (%d)", len(mine))))
+		dopt := DiagnoseOptions{Now: opt.Now, Style: st}
+		for i, f := range mine {
+			if i > 0 {
+				p.line("")
+			}
+			findingBlock(p, f, svcs, r.Findings, dopt, f.RootCause)
+			if len(f.CausedBy) > 0 {
+				for _, reason := range f.LinkReasons {
+					p.line("  %s", st.dim("why: "+reason))
+				}
+			}
+		}
+	}
+
+	if opt.LogLines > 0 {
+		lines, title := serviceLogs(r, s, opt)
+		p.line("")
+		if len(lines) == 0 {
+			p.line("%s %s", st.bold(title), st.dim("(nothing collected)"))
+		} else {
+			shown := lines
+			if len(shown) > opt.LogLines {
+				shown = shown[len(shown)-opt.LogLines:]
+			}
+			p.line("%s %s", st.bold(title), st.dim(fmt.Sprintf("(last %d of %d)", len(shown), len(lines))))
+			for _, l := range shown {
+				p.line("  %s", l)
+			}
+		}
+	}
+	return p.err
+}
+
+// LogsText writes every log line collected for a service: container output,
+// or journal error entries for a host or systemd unit.
+func LogsText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOptions) error {
+	p := &printer{w: w}
+	s, ok := servicesByID(r)[id]
+	if !ok {
+		p.line("Service %s is not in this report.", id)
+		return p.err
+	}
+	lines, title := serviceLogs(r, s, opt)
+	p.line("%s · %s", opt.Style.bold(title), displayName(s))
+	if len(lines) == 0 {
+		p.line("  %s", opt.Style.dim("Nothing collected in the window."))
+	}
+	for _, l := range lines {
+		p.line("  %s", l)
+	}
+	return p.err
+}
+
+func serviceLogs(r model.Report, s model.Service, opt ServiceOptions) ([]string, string) {
+	st := opt.Style
+	var lines []string
+	switch s.Kind {
+	case model.KindHost, model.KindSystemd:
+		h, ok := hostsByTarget(r)[s.Target]
+		if !ok || h.journal == nil {
+			return nil, "Journal errors"
+		}
+		unit, _ := s.Meta["unit"].(string)
+		for _, e := range h.journal.Entries {
+			if s.Kind == model.KindSystemd && e.Unit != unit {
+				continue
+			}
+			src := e.Unit
+			if src == "" {
+				src = e.Identifier
+			}
+			lines = append(lines, fmt.Sprintf("%s %s %s", st.dim(stamp(e.At)), st.cyan(src), e.Message))
+		}
+		title := "Journal errors"
+		if h.journal.Partial {
+			title += " (own entries only)"
+		}
+		return lines, title
+	default:
+		for _, o := range r.Observations {
+			if o.Service != s.ID || o.Kind != model.ObsContainerLogs {
+				continue
+			}
+			var logs model.ContainerLogs
+			if err := o.Decode(&logs); err != nil {
+				continue
+			}
+			for _, l := range logs.Lines {
+				text := l.Text
+				if l.Stream == "stderr" {
+					text = st.yellow(text)
+				}
+				lines = append(lines, st.dim(stamp(l.At))+" "+text)
+			}
+		}
+		return lines, "Logs"
+	}
+}
+
+func containerBlock(p *printer, s model.Service, cs model.ContainerState, opt ServiceOptions) {
+	st := opt.Style
+	if s.Image != "" {
+		p.line("  Image:      %s", s.Image)
+	}
+	if t := typeText(s); t != "-" {
+		p.line("  Type:       %s %s", t, st.dim("("+string(s.TypeSource)+")"))
+	}
+	if cs.Status == "" {
+		p.line("  State:      %s", st.dim("not collected"))
+		return
+	}
+	state := colorState(st, cs, stateText(cs, opt.Now))
+	if cs.Health != "" {
+		h := "health " + colorHealth(st, cs.Health)
+		if cs.FailingStreak > 0 {
+			h += fmt.Sprintf(" (%d failed checks in a row)", cs.FailingStreak)
+		}
+		state += " · " + h
+	}
+	p.line("  State:      %s", state)
+	restarts := fmt.Sprintf("%d", cs.RestartCount)
+	if cs.RestartPolicy != "" {
+		restarts += " " + st.dim("(policy "+cs.RestartPolicy+")")
+	}
+	p.line("  Restarts:   %s", restarts)
+	if cs.Error != "" {
+		p.line("  Error:      %s", st.red(clip(cs.Error)))
+	}
+	if cs.LastProbeOutput != "" && cs.Health != "healthy" {
+		p.line("  Last probe: %s", clip(cs.LastProbeOutput))
+	}
+	if len(cs.Ports) > 0 {
+		p.line("  Ports:      %s", portsText(cs.Ports))
+	}
+}
+
+func edges(p *printer, st Style, id model.ServiceID, es []model.Edge, svcs map[model.ServiceID]model.Service) {
+	var deps, users []string
+	text := func(other model.ServiceID, e model.Edge) string {
+		return svcName(other, svcs) + " " + st.dim("("+string(e.Source)+", "+string(e.Confidence)+")")
+	}
+	for _, e := range es {
+		switch id {
+		case e.From:
+			deps = append(deps, text(e.To, e))
+		case e.To:
+			users = append(users, text(e.From, e))
+		}
+	}
+	sort.Strings(deps)
+	sort.Strings(users)
+	if len(deps) > 0 {
+		p.line("  Depends on: %s", strings.Join(deps, ", "))
+	}
+	if len(users) > 0 {
+		p.line("  Used by:    %s", strings.Join(users, ", "))
+	}
+}
+
+func servicesByID(r model.Report) map[model.ServiceID]model.Service {
+	m := make(map[model.ServiceID]model.Service, len(r.Services))
+	for _, s := range r.Services {
+		m[s.ID] = s
+	}
+	return m
+}
+
+func containerStates(r model.Report) map[model.ServiceID]model.ContainerState {
+	m := map[model.ServiceID]model.ContainerState{}
+	for _, o := range r.Observations {
+		if o.Kind != model.ObsContainerState {
+			continue
+		}
+		var cs model.ContainerState
+		if err := o.Decode(&cs); err == nil {
+			m[o.Service] = cs
+		}
+	}
+	return m
+}
+
+func worstSeverity(fs []model.Finding) map[model.ServiceID]model.Severity {
+	m := map[model.ServiceID]model.Severity{}
+	for _, f := range fs {
+		for _, id := range f.Services {
+			if cur, ok := m[id]; !ok || f.Severity.Rank() > cur.Rank() {
+				m[id] = f.Severity
+			}
+		}
+	}
+	return m
+}
+
+func unitName(s model.Service) string {
+	if u, ok := s.Meta["unit"].(string); ok && u != "" {
+		return u
+	}
+	return s.Name
+}
+
+// stamp formats a log time in the timezone it was recorded in.
+func stamp(t time.Time) string {
+	if t.IsZero() {
+		return strings.Repeat(" ", 15)
+	}
+	return t.Format("Jan 02 15:04:05")
+}

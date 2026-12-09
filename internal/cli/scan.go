@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
 	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
 	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/stackdoctor/stackdoctor/internal/tui"
 	"github.com/stackdoctor/stackdoctor/internal/version"
 )
 
@@ -38,14 +40,20 @@ type deps struct {
 	// hostProviders are the providers besides Docker (linux). Tests leave it
 	// nil so results do not depend on the machine running them.
 	hostProviders func() []discovery.Provider
+	// interactive reports whether stdin and stdout are a terminal; runTUI
+	// starts the TUI. Nil in tests unless a test sets them.
+	interactive func() bool
+	runTUI      func(context.Context, tui.Options) error
 }
 
 func defaultDeps() deps {
 	return deps{
-		now:     time.Now,
-		dockerE: connection.OSDockerEnv,
-		getenv:  os.Getenv,
-		sshEnv:  connection.OSSSHEnv,
+		now:         time.Now,
+		dockerE:     connection.OSDockerEnv,
+		getenv:      os.Getenv,
+		sshEnv:      connection.OSSSHEnv,
+		interactive: stdioInteractive,
+		runTUI:      defaultRunTUI,
 		hostProviders: func() []discovery.Provider {
 			return []discovery.Provider{linux.New(time.Now)}
 		},
@@ -79,6 +87,13 @@ type collectFlags struct {
 
 func (f *collectFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&f.output, "output", "o", "text", "output format: text or json")
+	f.registerCollect(cmd)
+}
+
+// registerCollect registers the flags that select and bound what is collected
+// (everything but --output), shared with the TUI.
+func (f *collectFlags) registerCollect(cmd *cobra.Command) {
+	f.output = "text"
 	cmd.Flags().StringVar(&f.color, "color", colorAuto, "colour in text output: auto (only on a terminal), always or never; NO_COLOR is honoured")
 	cmd.Flags().StringVar(&f.contextArg, "context", "", "Docker context to use instead of the active one")
 	cmd.Flags().StringArrayVarP(&f.targets, "target", "t", nil,
