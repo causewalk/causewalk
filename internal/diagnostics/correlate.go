@@ -139,12 +139,13 @@ func sortedEdges(es []model.Edge) []model.Edge {
 }
 
 // firstEvidence is the earliest time a finding's problem was seen (zero if
-// unknown). State evidence is stamped with the collection time, not with when
-// the problem began, so it says nothing about order and is skipped.
+// unknown). Only log lines and events carry the time something happened; other
+// evidence (state, graph) is stamped with the collection time and says nothing
+// about order.
 func firstEvidence(f model.Finding) time.Time {
 	var t time.Time
 	for _, e := range f.Evidence {
-		if e.Source == "state" {
+		if e.Source != "logs" && e.Source != "events" {
 			continue
 		}
 		if !e.At.IsZero() && (t.IsZero() || e.At.Before(t)) {

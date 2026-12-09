@@ -1,0 +1,36 @@
+id: nginx.upstream-unavailable
+version: 1
+name: nginx cannot reach its upstream
+description: >
+  nginx cannot get a response from the service it proxies to: the upstream
+  refuses connections, times out, closes the connection, cannot be resolved, or
+  answers 502/503/504. Clients see a 5xx error; the cause is usually the
+  upstream service, not nginx.
+severity: error
+confidence: high
+role: symptom
+tags: [nginx, proxy, http]
+
+match:
+  service_type: nginx
+  all:
+    - logs:
+        within: 15m
+        regex:
+          # error log (ngx_http_upstream.c)
+          - 'connect\(\) failed \([0-9]+: [^)]+\) while connecting to upstream'
+          - 'no live upstreams while connecting to upstream'
+          - 'upstream timed out \(110: [^)]+\) while (connecting to|reading response header from) upstream'
+          - 'upstream prematurely closed connection while reading response header from upstream'
+          - 'host not found in upstream'
+          # access log, combined format: "GET /path HTTP/1.1" 502 157
+          - '"[A-Z]+ [^"]* HTTP/[0-9.]+" 50[234] [0-9]+'
+
+recommendation:
+  - Find the upstream address in the error lines (upstream "http://…") and the service it belongs to.
+  - Check that service's state, health and logs first; it is the likely cause.
+  - If the upstream is healthy, check nginx's upstream address/port and that both containers share a network; nginx resolves container names only at startup unless a resolver is configured.
+verification:
+  - No new upstream errors or 5xx responses in nginx's logs for 5 minutes.
+references:
+  - https://nginx.org/en/docs/http/ngx_http_upstream_module.html

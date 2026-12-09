@@ -1,0 +1,12 @@
+description: An already applied migration was edited.
+source: Flyway 10 validate error text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: exited, running: false, exit_code: 1 }
+    logs:
+      - { at: -4m, stream: stderr, text: "Caused by: org.flywaydb.core.api.exception.FlywayValidateException: Validate failed: Migrations have failed validation" }
+      - { at: -4m, stream: stderr, text: "Migration checksum mismatch for migration version 3" }
+expect:
+  - { service: backend, severity: error, confidence: high }

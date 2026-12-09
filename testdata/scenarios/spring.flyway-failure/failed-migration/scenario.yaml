@@ -1,0 +1,10 @@
+description: A migration failed and is recorded as failed in the schema history.
+source: Flyway 10 migrate error text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: orders
+    type: spring-boot
+    logs:
+      - { at: -2m, stream: stderr, text: "org.flywaydb.core.internal.command.DbMigrate$FlywayMigrateException: Migration V7__add_order_index.sql failed" }
+expect:
+  - { service: orders, severity: error, confidence: high }

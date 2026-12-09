@@ -52,8 +52,11 @@ func TestParseRuleErrors(t *testing.T) {
 		{"empty contains", replace(`contains_any: ["boom"]`, `contains_any: [""]`), "empty string"},
 		{"bad status", replace(`- logs: { contains_any: ["boom"] }`, `- state: { status: crashed }`), "unknown container status"},
 		{"bad comparison", replace(`- logs: { contains_any: ["boom"] }`, `- state: { restart_count: { atleast: 3 } }`), "atleast"},
+		{"empty in list", replace(`- logs: { contains_any: ["boom"] }`, `- state: { exit_code: { in: [] } }`), "in / not_in need at least one value"},
+		{"empty state.error", replace(`- logs: { contains_any: ["boom"] }`, `- state: { error: { regex: [] } }`), "state.error: needs contains_any or regex"},
 		{"empty comparison", replace(`- logs: { contains_any: ["boom"] }`, `- state: { restart_count: {} }`), "at least one of eq"},
 		{"empty probe_output", replace(`- logs: { contains_any: ["boom"] }`, `- state: { probe_output: {} }`), "state.probe_output: needs contains_any or regex"},
+		{"type both included and excluded", replace("match:\n", "match:\n  service_type: redis\n  exclude_service_type: redis\n"), "both in service_type and exclude_service_type"},
 		{"event not collected", replace(`- logs: { contains_any: ["boom"] }`, `- events: { action: exec_start }`), "not a collected lifecycle event"},
 		{"no recommendation", strings.Replace(validRule, "recommendation:\n  - Fix it.\n", "", 1), "recommendation"},
 		{"http reference", validRule + "references: [\"http://example.com\"]\n", "https"},
@@ -258,8 +261,7 @@ recommendation: [Start it.]
 
 type fakeDetector struct{}
 
-func (fakeDetector) ID() string   { return "test.detector" }
-func (fakeDetector) Name() string { return "Fake" }
+func (fakeDetector) Info() DetectorInfo { return DetectorInfo{ID: "test.detector", Name: "Fake"} }
 func (fakeDetector) Detect(s *Snapshot) []model.Finding {
 	return []model.Finding{{RuleID: "test.detector", Severity: model.SeverityInfo, Services: []model.ServiceID{s.Services[0].ID}}}
 }
@@ -319,5 +321,20 @@ recommendation:
 	}
 	if r.Recommendation[0].Command != "docker inspect --format '{{json .State.Health}}' <container>" {
 		t.Error("the rule itself must not be modified")
+	}
+}
+
+func TestIntCmpLists(t *testing.T) {
+	t.Parallel()
+	c := IntCmp{NotIn: []int{0, 143}}
+	if c.Holds(0) || c.Holds(143) || !c.Holds(1) {
+		t.Error("not_in")
+	}
+	c = IntCmp{In: []int{126, 127}}
+	if !c.Holds(127) || c.Holds(1) {
+		t.Error("in")
+	}
+	if c.String() != "in [126 127]" {
+		t.Errorf("string = %q", c.String())
 	}
 }

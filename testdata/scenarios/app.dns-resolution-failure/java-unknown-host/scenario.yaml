@@ -1,0 +1,10 @@
+description: Java service cannot resolve the database container name.
+source: JDK exception format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    logs:
+      - { at: -3m, stream: stderr, text: "Caused by: java.net.UnknownHostException: postgres: Name or service not known" }
+expect:
+  - { service: backend, severity: error, confidence: medium }

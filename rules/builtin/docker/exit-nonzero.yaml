@@ -1,0 +1,26 @@
+id: docker.exit-nonzero
+version: 1
+name: Container exited with an error
+description: >
+  The container is stopped and its last exit code is an error, not the code of
+  a normal stop (0, 130, 143) or a kill (137, see docker.oom-killed). Repeated
+  failures are reported as docker.restart-loop instead.
+severity: error
+confidence: medium
+role: either
+tags: [docker, availability]
+
+match:
+  all:
+    - state:
+        status: [exited, dead]
+        exit_code: { not_in: [0, 130, 137, 143] }
+        restart_count: { lt: 3 }
+
+recommendation:
+  - Read the last lines the container printed before exiting; they usually name the reason.
+  - text: Check the exit code and any start error Docker recorded.
+    command: docker inspect --format '{{.State.ExitCode}} {{.State.Error}} {{.State.FinishedAt}}' <container>
+  - Exit codes 126/127 mean the command could not be run or was not found (entrypoint or image problem); 1 and others come from the application.
+verification:
+  - The container is running and stays up.

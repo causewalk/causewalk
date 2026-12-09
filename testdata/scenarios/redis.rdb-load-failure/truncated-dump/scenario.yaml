@@ -1,0 +1,12 @@
+description: Truncated dump.rdb (disk filled up during BGSAVE) in a restart loop.
+source: Redis 7.2 rdb.c message text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 6 }
+    logs:
+      - { at: -1m, text: "1:M 09 Dec 2026 08:59:00.010 * Loading RDB produced by version 7.2.5" }
+      - { at: -1m, text: "1:M 09 Dec 2026 08:59:00.250 # Short read or OOM loading DB. Unrecoverable error, aborting now." }
+expect:
+  - { service: redis, severity: critical, confidence: high }

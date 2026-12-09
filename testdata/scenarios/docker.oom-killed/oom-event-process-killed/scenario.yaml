@@ -1,0 +1,13 @@
+description: The OOM killer killed one process inside a running container (oom event, container stays up).
+source: dockerd "oom" container event.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: postgres
+    type: postgres
+    state: { status: running, running: true, oom_killed: false }
+    events:
+      since: -10m
+      list:
+        - { at: -3m, action: oom }
+expect:
+  - { service: postgres, severity: error, confidence: high }

@@ -1,0 +1,48 @@
+id: postgres.startup-failure
+version: 1
+name: PostgreSQL cannot start
+description: >
+  PostgreSQL refuses to start: the data directory was created by another major
+  version, has the wrong owner or permissions, is locked by another server, is
+  damaged, or the image's entrypoint rejects the configuration. Every service
+  that needs the database fails with it.
+severity: critical
+confidence: high
+role: cause
+tags: [postgres, startup, data]
+
+match:
+  service_type: postgres
+  all:
+    - logs:
+        regex:
+          # image upgraded to a new major version on an old data directory
+          - 'FATAL: +database files are incompatible with server'
+          - 'The data directory was initialized by PostgreSQL version [0-9.]+, which is not compatible with this version'
+          # official image 18+: data volume mounted at the pre-18 path
+          - 'Error: in 18\+, these Docker images are configured to store database data'
+          # owner / permissions of the data directory
+          - 'FATAL: +data directory "[^"]+" has (wrong ownership|invalid permissions)'
+          - 'FATAL: +could not (create|open|write) lock file "[^"]+": (Permission denied|No space left on device)'
+          - 'FATAL: +lock file "[^"]+" already exists'
+          - 'initdb: error: directory "[^"]+" exists but is not empty'
+          - 'PANIC: +could not locate a valid checkpoint record'
+          - 'Error: Database is uninitialized and superuser password is not specified'
+  any:
+    - state:
+        running: false
+    - state:
+        restart_count: { gte: 3 }
+
+recommendation:
+  - Back up the data directory (the volume mounted at PGDATA) before changing anything; do not delete or re-initialise it.
+  - "Version mismatch: go back to the image tag of the major version that created the data, then upgrade with pg_dump/pg_restore or pg_upgrade. For postgres:18+ check the volume path (/var/lib/postgresql instead of /var/lib/postgresql/data)."
+  - "Ownership/permissions: the data directory must belong to the container's postgres user (UID 999 in the official Debian image) with mode 0700."
+  - "\"lock file already exists\": make sure no second server uses the same data directory before removing a stale postmaster.pid."
+  - "\"could not locate a valid checkpoint record\" means WAL damage: restore from backup; pg_resetwal is a last resort that can lose data."
+verification:
+  - PostgreSQL logs "database system is ready to accept connections" and stays running.
+  - Services that depend on it can connect again.
+references:
+  - https://www.postgresql.org/docs/current/upgrading.html
+  - https://hub.docker.com/_/postgres

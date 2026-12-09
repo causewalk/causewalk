@@ -1,0 +1,12 @@
+description: Spring Boot fails to start because the datasource bean cannot be created; container restarting.
+source: Spring Boot 3.3 startup failure output.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 3 }
+    logs:
+      - { at: -1m, stream: stderr, text: "2026-12-09T08:59:00.100Z ERROR 1 --- [           main] o.s.boot.SpringApplication               : Application run failed" }
+      - { at: -1m, stream: stderr, text: "org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'entityManagerFactory' defined in class path resource [org/springframework/boot/autoconfigure/orm/jpa/HibernateJpaConfiguration.class]" }
+expect:
+  - { service: backend, severity: error, confidence: high }

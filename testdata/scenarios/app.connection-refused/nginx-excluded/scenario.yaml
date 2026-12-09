@@ -1,0 +1,9 @@
+description: nginx's upstream "Connection refused" is reported by nginx.upstream-unavailable only, not twice.
+source: nginx 1.27 error log format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: proxy
+    type: nginx
+    logs:
+      - { at: -1m, stream: stderr, text: '2026/12/09 08:59:00 [error] 29#29: *812 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: _, request: "GET / HTTP/1.1", upstream: "http://172.18.0.6:8080/"' }
+expect: []

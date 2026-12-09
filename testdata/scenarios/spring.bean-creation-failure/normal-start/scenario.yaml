@@ -1,0 +1,10 @@
+description: Normal Spring Boot startup.
+source: Spring Boot 3.3 startup log.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: running, running: true }
+    logs:
+      - { at: -20m, text: "2026-12-09T08:40:00.100Z  INFO 1 --- [main] c.e.BackendApplication : Started BackendApplication in 6.512 seconds (process running for 7.1)" }
+expect: []

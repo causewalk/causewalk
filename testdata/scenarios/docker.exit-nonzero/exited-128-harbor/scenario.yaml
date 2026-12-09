@@ -1,0 +1,9 @@
+description: Exit 128 left by a failed start, as seen on Harbor's trivy-adapter on a real server.
+source: Real docker inspect (Harbor 2.x), Docker 29.5.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: trivy-adapter
+    type: trivy
+    state: { status: exited, running: false, exit_code: 128, restart_count: 0 }
+expect:
+  - { service: trivy-adapter, severity: error, confidence: medium }

@@ -1,0 +1,10 @@
+description: Successful Flyway run.
+source: Flyway 10 info output.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    logs:
+      - { at: -20m, text: "o.f.core.internal.command.DbValidate : Successfully validated 7 migrations (execution time 00:00.031s)" }
+      - { at: -20m, text: 'o.f.core.internal.command.DbMigrate : Schema "public" is up to date. No migration necessary.' }
+expect: []

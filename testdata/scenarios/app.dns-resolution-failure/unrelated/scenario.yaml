@@ -1,0 +1,11 @@
+description: Words close to the patterns and an old resolution error outside the window.
+source: Synthetic.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    logs:
+      - { at: -40m, stream: stderr, text: "Error: getaddrinfo ENOTFOUND db" }
+      - { at: -1m, text: "resolved host db to 172.18.0.2" }
+      - { at: -1m, text: "user not known: bob" }
+expect: []

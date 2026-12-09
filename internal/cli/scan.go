@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
 	"github.com/stackdoctor/stackdoctor/internal/model"
@@ -36,11 +35,7 @@ func defaultDeps() deps {
 		now:     time.Now,
 		dockerE: connection.OSDockerEnv,
 		engine: func(p []discovery.Provider) (*engine.Engine, error) {
-			rs, err := builtinRules()
-			if err != nil {
-				return nil, err
-			}
-			diag, err := diagnostics.New(rs)
+			diag, err := builtinDiagnostics()
 			if err != nil {
 				return nil, err
 			}

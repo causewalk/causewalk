@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **7 / 31 milestones**
+Progress: **8 / 31 milestones**
 
 ---
 
@@ -51,7 +51,7 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
   *Done 2026-12-09:* `testdata/scenarios/correlation/redis-aof-chain` and the CLI test report `redis.aof-corruption` as the only root cause with impact `redis → backend → nginx`. `stackdoctor diagnose` (text/json, `--min-severity`, `--fail-on`) ships with it. Rules so far: `redis.aof-corruption`, `docker.restart-loop`, `docker.unhealthy`, `app.connection-refused` (4/15 of M1.7).
   *Real server 2026-12-09:* `diagnose` found a MongoDB container unhealthy for 67755 checks because its probe still calls the `mongo` shell removed in MongoDB 6; added `docker.healthcheck-broken` and the `state.probe_output` matcher (not in the original M1.7 list).
-- [ ] **M1.7 Built-in rules (10–15)** — initial set:
+- [x] **M1.7 Built-in rules (10–15)** — initial set:
 
   | Rule ID | Detects |
   |---|---|
@@ -72,6 +72,7 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   | `spring.flyway-failure` | Flyway migration validate/migrate errors |
 
   *AC:* each rule has ≥ 1 positive and ≥ 1 negative scenario in `testdata/scenarios/`.
+  *Done 2026-12-09:* all 15 listed plus `docker.healthcheck-broken` (found on a real server). 15 YAML rules + 1 Go detector (`docker.dependency-not-running`), 60+ scenarios incl. 5 correlation cases; the test fails if any rule or detector lacks a positive or a negative case. DSL additions: `state.error`, `state.probe_output`, `in`/`not_in`, `exclude_service_type`.
 - [ ] **M1.8 Reports** — terminal (colour, no-TTY safe) and `-o json` with documented schema; exit codes; capability gaps section.
 - [ ] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
 - [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.

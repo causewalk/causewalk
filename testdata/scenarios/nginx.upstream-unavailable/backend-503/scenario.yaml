@@ -1,0 +1,10 @@
+description: The backend answers 503 (unhealthy) and nginx passes it through; only the access log shows it.
+source: nginx combined access log format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: proxy
+    type: nginx
+    logs:
+      - { at: -30s, text: '172.18.0.1 - - [09/Dec/2026:08:59:30 +0000] "POST /api/checkout HTTP/2.0" 503 64 "-" "Mozilla/5.0"' }
+expect:
+  - { service: proxy, severity: error, confidence: high }

@@ -1,0 +1,12 @@
+description: Image downgraded from Redis 7.4 to 7.0; the snapshot format is too new. Exited once, no restart policy.
+source: Redis rdb.c message text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: cache
+    type: redis
+    state: { status: exited, running: false, exit_code: 1, restart_count: 0 }
+    logs:
+      - { at: -5m, text: "1:M 09 Dec 2026 08:55:00.002 # Can't handle RDB format version 12" }
+      - { at: -5m, text: "1:M 09 Dec 2026 08:55:00.002 # Fatal error loading the DB, check server logs. Exiting." }
+expect:
+  - { service: cache, severity: critical, confidence: medium }

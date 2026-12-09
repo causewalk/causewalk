@@ -1,0 +1,31 @@
+description: >
+  Someone stopped Postgres (exit 0). The backend cannot resolve or reach it and
+  Spring fails to start; nginx returns 502. The stopped database is the only
+  root cause, with backend and nginx as impact.
+source: Compose v2 depends_on labels; Spring Boot 3.3, nginx 1.27 log formats.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: shop-db-1
+    type: postgres
+    project: shop
+    compose_service: db
+    state: { status: exited, running: false, exit_code: 0, finished_at: 2026-12-09T08:50:00Z }
+  - name: shop-backend-1
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    labels: { com.docker.compose.depends_on: "db:service_started:false" }
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 4 }
+    logs:
+      - { at: -2m, stream: stderr, text: "Caused by: java.net.UnknownHostException: db: Name or service not known" }
+      - { at: -2m, stream: stderr, text: "2026-12-09T08:58:00.100Z ERROR 1 --- [           main] o.s.boot.SpringApplication               : Application run failed" }
+  - name: shop-nginx-1
+    type: nginx
+    project: shop
+    compose_service: nginx
+    labels: { com.docker.compose.depends_on: "backend:service_started:false" }
+    state: { status: running, running: true }
+    logs:
+      - { at: -1m, stream: stderr, text: '2026/12/09 08:59:00 [error] 29#29: *9 host not found in upstream "backend" while connecting to upstream' }
+root_causes:
+  - { rule: docker.dependency-not-running, service: shop-db-1, impacts: [shop-backend-1, shop-nginx-1] }

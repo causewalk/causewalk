@@ -1,0 +1,16 @@
+description: Normal RDB load must not match, nor the generic "check server logs" line alone (it also follows AOF errors).
+source: Redis 7.2 startup log.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    state: { status: running, running: true, restart_count: 0 }
+    logs:
+      - { at: -20m, text: "1:M 09 Dec 2026 08:40:00.010 * Loading RDB produced by version 7.2.5" }
+      - { at: -20m, text: "1:M 09 Dec 2026 08:40:00.012 * DB loaded from disk: 0.002 seconds" }
+  - name: other-redis
+    type: redis
+    state: { status: exited, running: false, exit_code: 1 }
+    logs:
+      - { at: -2m, text: "1:M 09 Dec 2026 08:58:00.002 # Fatal error loading the DB, check server logs. Exiting." }
+expect: []

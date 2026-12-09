@@ -1,0 +1,12 @@
+description: Image bumped from postgres:15 to postgres:16 on the existing volume.
+source: PostgreSQL 16 postmaster message text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: db
+    type: postgres
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 12 }
+    logs:
+      - { at: -1m, stream: stderr, text: "2026-12-09 08:59:00.123 UTC [1] FATAL:  database files are incompatible with server" }
+      - { at: -1m, stream: stderr, text: "2026-12-09 08:59:00.123 UTC [1] DETAIL:  The data directory was initialized by PostgreSQL version 15, which is not compatible with this version 16.6 (Debian 16.6-1.pgdg120+1)." }
+expect:
+  - { service: db, severity: critical, confidence: high }

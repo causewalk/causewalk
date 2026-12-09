@@ -15,6 +15,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/graph"
 	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
 	"github.com/stackdoctor/stackdoctor/rules"
 )
 
@@ -166,7 +167,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin)
+	eng, err := diagnostics.New(builtin, docker.Detectors()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,14 +218,31 @@ func TestScenarios(t *testing.T) {
 	}
 
 	// AGENTS.md §6: every rule ships with at least one positive and one negative scenario.
+	ids := map[string]bool{}
 	for _, r := range builtin {
-		if positive[r.ID] == 0 || negative[r.ID] == 0 {
+		ids[r.ID] = true
+	}
+	for _, d := range eng.Detectors() {
+		ids[d.Info().ID] = true
+	}
+	sorted := make([]string, 0, len(ids))
+	for id := range ids {
+		sorted = append(sorted, id)
+	}
+	sort.Strings(sorted)
+	for _, id := range sorted {
+		if positive[id] == 0 || negative[id] == 0 {
 			t.Errorf("rule %s needs ≥1 positive and ≥1 negative scenario (has %d/%d) in %s/%s/",
-				r.ID, positive[r.ID], negative[r.ID], scenarioRoot, r.ID)
+				id, positive[id], negative[id], scenarioRoot, id)
 		}
 	}
 	for id := range positive {
-		if !hasRule(builtin, id) {
+		if !ids[id] {
+			t.Errorf("scenarios for unknown rule %s", id)
+		}
+	}
+	for id := range negative {
+		if !ids[id] {
 			t.Errorf("scenarios for unknown rule %s", id)
 		}
 	}
@@ -261,13 +279,4 @@ func checkCorrelation(t *testing.T, eng *diagnostics.Engine, sc scenario) {
 		t.Errorf("%s\nroot causes (ranked):\n  %s\nwant:\n  %s\nall findings:\n  %s", sc.Description,
 			strings.Join(got, "\n  "), strings.Join(want, "\n  "), strings.Join(all2, "\n  "))
 	}
-}
-
-func hasRule(rs []*diagnostics.Rule, id string) bool {
-	for _, r := range rs {
-		if r.ID == id {
-			return true
-		}
-	}
-	return false
 }

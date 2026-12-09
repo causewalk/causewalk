@@ -1,0 +1,13 @@
+description: APPLICATION FAILED TO START banner while the container is still up (no restart yet), so confidence is lowered.
+source: Spring Boot FailureAnalyzer output.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: orders
+    type: spring-boot
+    state: { status: running, running: true, restart_count: 0 }
+    logs:
+      - { at: -10s, text: "***************************" }
+      - { at: -10s, text: "APPLICATION FAILED TO START" }
+      - { at: -10s, text: "***************************" }
+expect:
+  - { service: orders, severity: error, confidence: medium }

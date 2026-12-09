@@ -1,0 +1,12 @@
+description: postgres:18 started with the volume still mounted at /var/lib/postgresql/data.
+source: docker-library/postgres 18 entrypoint message (first line).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: kfks-postgres-1
+    type: postgres
+    state: { status: exited, running: false, exit_code: 1, restart_count: 0 }
+    logs:
+      - { at: -3m, stream: stderr, text: "Error: in 18+, these Docker images are configured to store database data in a" }
+      - { at: -3m, stream: stderr, text: '       format which is compatible with "pg_ctlcluster" (specifically, using' }
+expect:
+  - { service: kfks-postgres-1, severity: critical, confidence: high }

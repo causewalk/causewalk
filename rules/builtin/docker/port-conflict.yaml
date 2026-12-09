@@ -1,0 +1,39 @@
+id: docker.port-conflict
+version: 1
+name: Port already in use
+description: >
+  The container, or the program in it, cannot listen on its port because
+  something else already uses it: another container publishing the same host
+  port, a process on the host, or a second instance of the same service.
+severity: error
+confidence: high
+role: cause
+tags: [docker, network, configuration]
+
+match:
+  any:
+    # Docker could not publish the host port when starting the container.
+    - state:
+        error:
+          regex:
+            - 'port is already allocated'
+            - 'bind: address already in use'
+    # The program in the container could not bind (Node, Java, nginx, Postgres, Go).
+    - logs:
+        within: 15m
+        regex:
+          - 'EADDRINUSE'
+          - 'BindException: Address already in use'
+          - 'bind\(\) to [^ ]+ failed \(98: Address already in use\)'
+          - 'could not bind IPv[46] address .*: Address already in use'
+          - 'listen tcp [^ ]+: bind: address already in use'
+
+recommendation:
+  - Find the port in the error message.
+  - text: List containers that publish that port on the host.
+    command: docker ps --filter publish=<port> --format '{{.Names}} {{.Ports}}'
+  - text: If no container uses it, find the host process (Linux).
+    command: ss -ltnp 'sport = :<port>'
+  - Change the published port of one of them, or stop the duplicate deliberately.
+verification:
+  - The container starts and stays running; its port answers.

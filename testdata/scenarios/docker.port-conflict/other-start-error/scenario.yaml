@@ -1,0 +1,14 @@
+description: A start error that is not about ports (missing bind-mount source) and unrelated "in use" wording.
+source: Docker Engine State.Error text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: web
+    type: nginx
+    state:
+      status: created
+      running: false
+      exit_code: 127
+      error: 'error while creating mount source path "/srv/web/conf": mkdir /srv/web: read-only file system'
+    logs:
+      - { at: -1m, text: "volume data is in use by 2 containers" }
+expect: []

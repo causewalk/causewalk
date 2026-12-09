@@ -1,0 +1,10 @@
+description: Go service using Docker's embedded DNS.
+source: Go net package error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: gateway
+    type: go
+    logs:
+      - { at: -1m, stream: stderr, text: "dial tcp: lookup redis on 127.0.0.11:53: no such host" }
+expect:
+  - { service: gateway, severity: error, confidence: medium }

@@ -1,0 +1,30 @@
+description: >
+  Not reported: a dependency that crashed (exit 1, left to docker.exit-nonzero),
+  and a stopped dependency whose dependents are stopped too (whole stack down
+  deliberately).
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: a-api-1
+    type: node
+    project: a
+    compose_service: api
+    labels: { com.docker.compose.depends_on: "db:service_started:false" }
+    state: { status: running, running: true }
+  - name: a-db-1
+    type: postgres
+    project: a
+    compose_service: db
+    state: { status: exited, running: false, exit_code: 1 }
+  - name: b-api-1
+    type: node
+    project: b
+    compose_service: api
+    labels: { com.docker.compose.depends_on: "db:service_started:false" }
+    state: { status: exited, running: false, exit_code: 0 }
+  - name: b-db-1
+    type: postgres
+    project: b
+    compose_service: db
+    state: { status: exited, running: false, exit_code: 0 }
+expect: []

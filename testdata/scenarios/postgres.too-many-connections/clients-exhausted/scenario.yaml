@@ -1,0 +1,12 @@
+description: max_connections reached; new clients rejected.
+source: PostgreSQL 16 message text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: db
+    type: postgres
+    state: { status: running, running: true, health: healthy }
+    logs:
+      - { at: -2m, stream: stderr, text: "2026-12-09 08:58:01.001 UTC [4121] FATAL:  sorry, too many clients already" }
+      - { at: -1m, stream: stderr, text: "2026-12-09 08:59:01.001 UTC [4130] FATAL:  remaining connection slots are reserved for roles with the SUPERUSER attribute" }
+expect:
+  - { service: db, severity: error, confidence: high }

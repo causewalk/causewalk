@@ -1,0 +1,31 @@
+id: postgres.too-many-connections
+version: 1
+name: PostgreSQL connection limit reached
+description: >
+  PostgreSQL rejects new connections because max_connections is used up. Usually
+  an application leaks connections or several connection pools together are
+  larger than the server's limit.
+severity: error
+confidence: high
+role: either
+tags: [postgres, connections, resources]
+
+match:
+  service_type: postgres
+  all:
+    - logs:
+        within: 15m
+        regex:
+          - 'FATAL: +sorry, too many clients already'
+          - 'FATAL: +remaining connection slots are reserved for'
+
+recommendation:
+  - text: See which applications hold the connections.
+    command: psql -c "SELECT usename, application_name, client_addr, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3,4 ORDER BY 5 DESC"
+  - text: Compare with the limit.
+    command: psql -c "SHOW max_connections"
+  - Size the applications' pools so their sum stays below max_connections, fix connection leaks (many "idle" or "idle in transaction"), or put a pooler such as PgBouncer in front. Raising max_connections needs a restart and more memory.
+verification:
+  - No "too many clients" errors for 15 minutes; applications connect normally.
+references:
+  - https://www.postgresql.org/docs/current/runtime-config-connection.html

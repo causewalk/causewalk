@@ -1,0 +1,13 @@
+description: Docker could not publish host port 8080 because another container already publishes it.
+source: Docker Engine State.Error text (libnetwork port mapper).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: web
+    type: nginx
+    state:
+      status: created
+      running: false
+      exit_code: 128
+      error: "driver failed programming external connectivity on endpoint web (3f1c2a9d): Bind for 0.0.0.0:8080 failed: port is already allocated"
+expect:
+  - { service: web, severity: error, confidence: high }

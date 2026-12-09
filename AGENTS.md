@@ -69,7 +69,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 ## 6. How to add a diagnostic rule (most common task)
 
 1. Prefer YAML. Create `rules/builtin/<provider>/<name>.yaml`; `id` is `<provider>.<kebab-name>` and must be unique. `stackdoctor rules validate <file>` checks it.
-2. Use only supported matchers (ARCHITECTURE §7.1). If you need more logic, write a Go `Detector` in `internal/providers/<name>/detectors.go` instead of extending the DSL ad hoc.
+2. Use only supported matchers (ARCHITECTURE §7.1). If you need more logic, write a Go `Detector` in `internal/providers/<name>/detectors.go` (add it to that package's `Detectors()`) instead of extending the DSL ad hoc. Detectors need scenarios too.
 3. Set `role: cause | symptom | either` correctly — correlation depends on it.
 4. Recommendations must be **safe and ordered**: backup before any data-touching step; no destructive command without a preceding backup/verify step; mark commands clearly as "run manually".
 5. Add scenarios in `testdata/scenarios/<rule-id>/<case>/scenario.yaml` (see `redis.aof-corruption` for the format):

@@ -1,0 +1,28 @@
+id: docker.oom-killed
+version: 1
+name: Killed for running out of memory
+description: >
+  The kernel OOM killer stopped the container (or a process inside it) because
+  it reached its memory limit or the host ran out of memory. With a restart
+  policy this shows up as a restart loop with exit code 137.
+severity: error
+confidence: high
+role: cause
+tags: [docker, memory, resources]
+
+match:
+  any:
+    - state:
+        oom_killed: true
+    - events:
+        action: oom
+
+recommendation:
+  - text: Check the container's memory limit and its usage before it was killed.
+    command: docker inspect --format '{{.HostConfig.Memory}} {{.State.OOMKilled}} {{.State.ExitCode}}' <container>
+  - Check the host's memory and kernel log (dmesg / journalctl -k) for OOM killer messages to tell a container limit from host memory pressure.
+  - Raise the limit or reduce the application's memory use (heap size, cache size, worker count); for JVMs make sure the heap fits inside the container limit.
+verification:
+  - The container stays up under normal load and OOMKilled stays false.
+references:
+  - https://docs.docker.com/engine/containers/resource_constraints/#memory

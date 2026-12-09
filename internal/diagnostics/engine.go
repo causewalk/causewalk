@@ -24,9 +24,23 @@ type Input struct {
 // Detector is Go-coded diagnostic logic for what YAML rules cannot express.
 // Implementations must be pure and deterministic.
 type Detector interface {
-	ID() string
-	Name() string
+	// Info describes the detector like a rule's header, for `rules list|show`.
+	Info() DetectorInfo
 	Detect(in *Snapshot) []model.Finding
+}
+
+// DetectorInfo is the metadata of a Go detector; the fields mean the same as in
+// a YAML rule. Source names where the code lives.
+type DetectorInfo struct {
+	ID          string
+	Name        string
+	Description string
+	Severity    model.Severity
+	Confidence  model.Confidence
+	Role        model.Role
+	ServiceType []string
+	Tags        []string
+	Source      string
 }
 
 // Snapshot is the decoded, per-service view of an Input.
@@ -97,10 +111,14 @@ func New(rules []*Rule, detectors ...Detector) (*Engine, error) {
 		seen[r.ID] = r.Source
 	}
 	for _, d := range detectors {
-		if prev, ok := seen[d.ID()]; ok {
-			return nil, fmt.Errorf("duplicate rule id %q: detector clashes with %s", d.ID(), prev)
+		id := d.Info().ID
+		if !ruleIDPattern.MatchString(id) {
+			return nil, fmt.Errorf("detector id %q: want <provider>.<kebab-name>", id)
 		}
-		seen[d.ID()] = "detector"
+		if prev, ok := seen[id]; ok {
+			return nil, fmt.Errorf("duplicate rule id %q: detector clashes with %s", id, prev)
+		}
+		seen[id] = "detector"
 	}
 	return &Engine{rules: rules, detectors: detectors}, nil
 }
@@ -149,6 +167,9 @@ func (r *Rule) evaluate(svc model.Service, snap *Snapshot) (model.Finding, bool)
 	if len(r.Match.ServiceType) > 0 && !slices.Contains(r.Match.ServiceType, svc.Type) {
 		return model.Finding{}, false
 	}
+	if slices.Contains(r.Match.ExcludeServiceType, svc.Type) {
+		return model.Finding{}, false
+	}
 	var evidence []model.Evidence
 	for i := range r.Match.All {
 		ev, ok := r.Match.All[i].eval(svc.ID, snap)
@@ -182,8 +203,8 @@ func (r *Rule) evaluate(svc model.Service, snap *Snapshot) (model.Finding, bool)
 		Role:           r.Role,
 		Services:       []model.ServiceID{svc.ID},
 		Evidence:       evidence,
-		Recommendation: fillSteps(r.Recommendation, svc),
-		Verification:   fillSteps(r.Verification, svc),
+		Recommendation: FillSteps(r.Recommendation, svc),
+		Verification:   FillSteps(r.Verification, svc),
 	}, true
 }
 
@@ -191,7 +212,8 @@ func (r *Rule) evaluate(svc model.Service, snap *Snapshot) (model.Finding, bool)
 // container name of the service the finding is about.
 const PlaceholderContainer = "<container>"
 
-func fillSteps(steps []model.Step, svc model.Service) []model.Step {
+// FillSteps returns a copy of steps with PlaceholderContainer filled in for svc.
+func FillSteps(steps []model.Step, svc model.Service) []model.Step {
 	if svc.Kind != model.KindContainer || svc.Name == "" {
 		return steps
 	}
@@ -289,6 +311,9 @@ func (s *StateCond) eval(id model.ServiceID, o Observed[model.ContainerState]) (
 		return nil, false
 	}
 	if s.Running != nil && !check(st.Running == *s.Running, fmt.Sprintf("running %t", st.Running)) {
+		return nil, false
+	}
+	if s.Error != nil && !check(st.Error != "" && s.Error.matches(st.Error), "start error: "+probeText(st.Error)) {
 		return nil, false
 	}
 	if s.ProbeOutput != nil && !check(st.LastProbeOutput != "" && s.ProbeOutput.matches(st.LastProbeOutput), "last probe output: "+probeText(st.LastProbeOutput)) {

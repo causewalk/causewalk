@@ -1,0 +1,17 @@
+description: Postgres was stopped (exit 0) while the backend that depends on it keeps running.
+source: Compose v2 depends_on label; docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: shop-backend-1
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    labels: { com.docker.compose.depends_on: "db:service_healthy:false" }
+    state: { status: running, running: true }
+  - name: shop-db-1
+    type: postgres
+    project: shop
+    compose_service: db
+    state: { status: exited, running: false, exit_code: 0, finished_at: 2026-12-09T08:30:00Z }
+expect:
+  - { service: shop-db-1, severity: error, confidence: high }

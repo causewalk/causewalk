@@ -1,0 +1,9 @@
+description: JVM container over its memory limit, killed by the OOM killer and restarted.
+source: docker inspect State after an OOM kill (exit 137, OOMKilled true).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: search
+    type: elasticsearch
+    state: { status: restarting, restarting: true, running: false, oom_killed: true, exit_code: 137, restart_count: 9, restart_policy: always }
+expect:
+  - { service: search, severity: error, confidence: high }

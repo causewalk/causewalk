@@ -1,0 +1,33 @@
+id: spring.flyway-failure
+version: 1
+name: Database migration (Flyway) failed
+description: >
+  Flyway refused to migrate or validate the database schema at startup: a
+  migration failed, an already applied migration was changed (checksum
+  mismatch), a previous migration is marked failed, or the schema history table
+  is missing. The application does not start until this is resolved.
+severity: error
+confidence: high
+role: cause
+tags: [spring, flyway, database, migration]
+
+match:
+  all:
+    - logs:
+        regex:
+          - 'FlywayValidateException: Validate failed'
+          - 'Migration checksum mismatch for migration version'
+          - 'Detected failed migration to version'
+          - 'Detected resolved migration not applied to database'
+          - 'Migration [^ ]+\.sql failed'
+          - 'Found non-empty schema\(s\) .* but no schema history table'
+
+recommendation:
+  - Back up the database before changing anything (pg_dump / mysqldump); a half-applied migration may have left partial changes.
+  - "Checksum mismatch: an applied migration file was edited. Restore its original content and put the change in a new migration; do not edit applied migrations."
+  - "Failed migration: fix the SQL, undo any partial changes it made by hand, then remove the failed entry (flyway repair) and restart. Run repair only after the backup."
+  - "No schema history table on a non-empty schema: set baseline-on-migrate deliberately, only after confirming the schema matches the baseline version."
+verification:
+  - The application logs "Successfully applied" or "Schema … is up to date" and starts.
+references:
+  - https://documentation.red-gate.com/fd/repair-184127461.html

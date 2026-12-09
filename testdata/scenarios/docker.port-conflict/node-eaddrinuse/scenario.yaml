@@ -1,0 +1,11 @@
+description: Node.js inside the container fails to listen (host network mode, port taken on the host).
+source: Node.js net error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    state: { status: exited, running: false, exit_code: 1 }
+    logs:
+      - { at: -2m, stream: stderr, text: "Error: listen EADDRINUSE: address already in use :::3000" }
+expect:
+  - { service: api, severity: error, confidence: high }

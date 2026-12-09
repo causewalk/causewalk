@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
 	"github.com/stackdoctor/stackdoctor/internal/model"
@@ -32,11 +31,7 @@ func testDeps(host string) deps {
 			}, nil
 		},
 		engine: func(p []discovery.Provider) (*engine.Engine, error) {
-			rs, err := builtinRules()
-			if err != nil {
-				return nil, err
-			}
-			diag, err := diagnostics.New(rs)
+			diag, err := builtinDiagnostics()
 			if err != nil {
 				return nil, err
 			}

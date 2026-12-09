@@ -1,0 +1,33 @@
+id: app.dns-resolution-failure
+version: 1
+name: Host name of a dependency cannot be resolved
+description: >
+  The service cannot resolve a host name. Inside Docker this usually means the
+  container it tries to reach is not running or not on a shared network (Docker's
+  DNS only answers for running containers), or the name is misspelled.
+severity: error
+confidence: medium
+role: symptom
+tags: [network, dns, dependency]
+
+match:
+  all:
+    - logs:
+        within: 15m
+        regex:
+          - 'UnknownHostException'
+          - 'no such host'
+          - 'Name or service not known'
+          - 'Temporary failure in name resolution'
+          - 'getaddrinfo (ENOTFOUND|EAI_AGAIN)'
+          - 'could not translate host name "[^"]+" to address'
+          - 'nodename nor servname provided, or not known'
+
+recommendation:
+  - Find the host name in the error lines and the container or service it should be.
+  - Check that the container is running; Docker's DNS has no answer for stopped containers.
+  - text: Check that both containers are on a common network.
+    command: docker inspect --format '{{json .NetworkSettings.Networks}}' <container>
+  - Check the configured host name for typos and for the Compose service name vs. container name.
+verification:
+  - No new resolution errors in this service's logs for 5 minutes.

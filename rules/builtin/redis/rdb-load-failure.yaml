@@ -1,0 +1,46 @@
+id: redis.rdb-load-failure
+version: 1
+name: Redis cannot load its RDB snapshot
+description: >
+  Redis exits during startup because its RDB snapshot (dump.rdb) is truncated,
+  corrupted, written by a newer Redis version, or not readable. With a restart
+  policy this becomes a restart loop and every service that depends on Redis fails.
+severity: critical
+confidence: high
+role: cause
+tags: [redis, persistence, data]
+
+match:
+  service_type: redis
+  all:
+    - logs:
+        regex:
+          # rdb.c: truncated file or not enough memory to load it
+          - 'Short read or OOM loading DB\. Unrecoverable error, aborting now\.'
+          - 'Wrong RDB checksum expected: .* Aborting now\.'
+          # snapshot written by a newer Redis (downgrade)
+          - "Can't handle RDB format version [0-9]+"
+          # server.c: RDB could not be opened/read, e.g. "Permission denied"
+          - 'Fatal error loading the DB: [^,]+\. Exiting\.'
+          - 'Unexpected EOF reading RDB file'
+  any:
+    - state:
+        status: restarting
+    - state:
+        restart_count: { gte: 3 }
+    - events:
+        action: die
+        exit_code: { ne: 0 }
+
+recommendation:
+  - Stop the automatic restarts first (set the restart policy to "no" or stop the container) so nothing overwrites the data volume.
+  - Back up the whole Redis data directory before any repair.
+  - text: Check the snapshot on the backup copy, not on the original.
+    command: redis-check-rdb dump.rdb
+  - "\"Can't handle RDB format version\" means the image was downgraded: go back to the Redis version that wrote the file. \"Permission denied\" means the data directory's owner does not match the container user."
+  - If the file is damaged, restore an older snapshot or start with an empty data directory; both lose data since that snapshot.
+verification:
+  - Redis is running, logs "DB loaded from disk" and stays up for at least 2 minutes.
+  - Services that depend on Redis are healthy again.
+references:
+  - https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/

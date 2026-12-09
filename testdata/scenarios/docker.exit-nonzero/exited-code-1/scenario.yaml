@@ -1,0 +1,9 @@
+description: One-off failure without a restart policy.
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: importer
+    type: python
+    state: { status: exited, running: false, exit_code: 1, restart_count: 0, finished_at: 2026-12-09T08:40:00Z }
+expect:
+  - { service: importer, severity: error, confidence: medium }

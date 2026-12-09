@@ -1,0 +1,11 @@
+description: Normal startup, plus a client-side FATAL that is not a startup failure.
+source: PostgreSQL 16 log.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: db
+    type: postgres
+    state: { status: running, running: true, health: healthy }
+    logs:
+      - { at: -25m, stream: stderr, text: "2026-12-09 08:35:00.001 UTC [1] LOG:  database system is ready to accept connections" }
+      - { at: -2m, stream: stderr, text: '2026-12-09 08:58:00.400 UTC [77] FATAL:  password authentication failed for user "app"' }
+expect: []

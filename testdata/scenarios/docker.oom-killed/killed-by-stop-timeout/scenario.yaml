@@ -1,0 +1,14 @@
+description: Exit 137 from `docker stop` (SIGKILL after the timeout) is not an OOM kill.
+source: docker inspect after docker stop of a process ignoring SIGTERM.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: worker
+    type: python
+    state: { status: exited, running: false, oom_killed: false, exit_code: 137, restart_count: 0 }
+    events:
+      since: -10m
+      list:
+        - { at: -5m, action: kill }
+        - { at: -5m, action: die, exit_code: 137 }
+        - { at: -5m, action: stop }
+expect: []

@@ -11,6 +11,8 @@ role: symptom
 tags: [network, dependency]
 
 match:
+  # nginx.upstream-unavailable covers nginx's "connect() failed (111: Connection refused)".
+  exclude_service_type: nginx
   all:
     - logs:
         within: 15m

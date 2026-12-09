@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,9 +44,12 @@ type Rule struct {
 //     corroboration: if none of its conditions hold the finding is still raised,
 //     with confidence lowered one level.
 type Match struct {
-	ServiceType StringList  `yaml:"service_type"`
-	All         []Condition `yaml:"all"`
-	Any         []Condition `yaml:"any"`
+	ServiceType StringList `yaml:"service_type"`
+	// ExcludeServiceType skips services a more specific rule covers
+	// (e.g. nginx for the generic connection-refused rule).
+	ExcludeServiceType StringList  `yaml:"exclude_service_type"`
+	All                []Condition `yaml:"all"`
+	Any                []Condition `yaml:"any"`
 }
 
 // Condition is exactly one of logs, state or events.
@@ -85,6 +89,9 @@ type StateCond struct {
 	Running      *bool      `yaml:"running"`
 	// ProbeOutput matches the output of the latest health probe.
 	ProbeOutput *TextMatch `yaml:"probe_output"`
+	// Error matches Docker's State.Error, set when the container could not be
+	// started (e.g. "port is already allocated", missing mount source).
+	Error *TextMatch `yaml:"error"`
 }
 
 // EventsCond matches lifecycle events inside their real coverage window.
@@ -124,6 +131,9 @@ type IntCmp struct {
 	Gte *int `yaml:"gte"`
 	Lt  *int `yaml:"lt"`
 	Lte *int `yaml:"lte"`
+	// In / NotIn compare against a list, e.g. exit codes of a normal stop.
+	In    []int `yaml:"in"`
+	NotIn []int `yaml:"not_in"`
 }
 
 // UnmarshalYAML implements yaml.Unmarshaler.
@@ -131,7 +141,7 @@ func (c *IntCmp) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		var v int
 		if err := n.Decode(&v); err != nil {
-			return fmt.Errorf("line %d: want an integer or {eq|ne|gt|gte|lt|lte: N}", n.Line)
+			return fmt.Errorf("line %d: want an integer or {eq|ne|gt|gte|lt|lte: N, in|not_in: [N...]}", n.Line)
 		}
 		c.Eq = &v
 		return nil
@@ -142,8 +152,11 @@ func (c *IntCmp) UnmarshalYAML(n *yaml.Node) error {
 		return err
 	}
 	*c = IntCmp(p)
-	if c.Eq == nil && c.Ne == nil && c.Gt == nil && c.Gte == nil && c.Lt == nil && c.Lte == nil {
-		return fmt.Errorf("line %d: comparison needs at least one of eq, ne, gt, gte, lt, lte", n.Line)
+	if c.Eq == nil && c.Ne == nil && c.Gt == nil && c.Gte == nil && c.Lt == nil && c.Lte == nil && c.In == nil && c.NotIn == nil {
+		return fmt.Errorf("line %d: comparison needs at least one of eq, ne, gt, gte, lt, lte, in, not_in", n.Line)
+	}
+	if (c.In != nil && len(c.In) == 0) || (c.NotIn != nil && len(c.NotIn) == 0) {
+		return fmt.Errorf("line %d: in / not_in need at least one value", n.Line)
 	}
 	return nil
 }
@@ -152,7 +165,8 @@ func (c *IntCmp) UnmarshalYAML(n *yaml.Node) error {
 func (c *IntCmp) Holds(v int) bool {
 	return (c.Eq == nil || v == *c.Eq) && (c.Ne == nil || v != *c.Ne) &&
 		(c.Gt == nil || v > *c.Gt) && (c.Gte == nil || v >= *c.Gte) &&
-		(c.Lt == nil || v < *c.Lt) && (c.Lte == nil || v <= *c.Lte)
+		(c.Lt == nil || v < *c.Lt) && (c.Lte == nil || v <= *c.Lte) &&
+		(c.In == nil || slices.Contains(c.In, v)) && (c.NotIn == nil || !slices.Contains(c.NotIn, v))
 }
 
 // String renders the comparison for evidence text.
@@ -169,6 +183,12 @@ func (c *IntCmp) String() string {
 	add("≥", c.Gte)
 	add("<", c.Lt)
 	add("≤", c.Lte)
+	if c.In != nil {
+		parts = append(parts, fmt.Sprintf("in %v", c.In))
+	}
+	if c.NotIn != nil {
+		parts = append(parts, fmt.Sprintf("not in %v", c.NotIn))
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -312,6 +332,14 @@ func (r *Rule) validate() error {
 			fail("match.service_type: invalid type %q", t)
 		}
 	}
+	for _, t := range r.Match.ExcludeServiceType {
+		if !typeNamePattern.MatchString(t) {
+			fail("match.exclude_service_type: invalid type %q", t)
+		}
+		if slices.Contains(r.Match.ServiceType, t) {
+			fail("match: %q is both in service_type and exclude_service_type", t)
+		}
+	}
 	if len(r.Match.All) == 0 && len(r.Match.Any) == 0 {
 		fail("match: needs at least one condition in all or any")
 	}
@@ -413,8 +441,13 @@ func (l *LogsCond) validate() error {
 }
 
 func (s *StateCond) validate() error {
-	if len(s.Status) == 0 && len(s.Health) == 0 && s.ExitCode == nil && s.RestartCount == nil && s.OOMKilled == nil && s.Running == nil && s.ProbeOutput == nil {
-		return errors.New("state: needs at least one of status, health, exit_code, restart_count, oom_killed, running, probe_output")
+	if len(s.Status) == 0 && len(s.Health) == 0 && s.ExitCode == nil && s.RestartCount == nil && s.OOMKilled == nil && s.Running == nil && s.ProbeOutput == nil && s.Error == nil {
+		return errors.New("state: needs at least one of status, health, exit_code, restart_count, oom_killed, running, probe_output, error")
+	}
+	if s.Error != nil {
+		if err := s.Error.validate("state.error"); err != nil {
+			return err
+		}
 	}
 	if s.ProbeOutput != nil {
 		if err := s.ProbeOutput.validate("state.probe_output"); err != nil {

@@ -1,0 +1,34 @@
+id: spring.bean-creation-failure
+version: 1
+name: Spring application failed to start
+description: >
+  Spring Boot aborted startup because a bean could not be created: a missing or
+  wrong configuration property, a missing dependency, or an external resource
+  (database, broker, cache) that was not reachable during startup.
+severity: error
+confidence: high
+role: either
+tags: [spring, java, startup]
+
+match:
+  all:
+    - logs:
+        regex:
+          - 'APPLICATION FAILED TO START'
+          - 'BeanCreationException: Error creating bean with name'
+          - 'UnsatisfiedDependencyException: Error creating bean with name'
+          - 'o\.s\.boot\.SpringApplication +: Application run failed'
+  any:
+    - state:
+        running: false
+    - state:
+        restart_count: { gte: 1 }
+
+recommendation:
+  - Read the "Description:" and "Action:" lines after APPLICATION FAILED TO START, or the innermost "Caused by:" of the exception; they name the bean and the reason.
+  - If the cause is a connection error to a database, broker or cache, check that dependency first.
+  - If it is a property or profile problem, compare the container's environment with the expected configuration (spring.profiles.active, datasource URL, credentials).
+verification:
+  - The application logs "Started … in … seconds" and stays running.
+references:
+  - https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.startup-failure

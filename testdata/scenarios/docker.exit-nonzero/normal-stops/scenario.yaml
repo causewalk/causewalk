@@ -1,0 +1,20 @@
+description: Exit codes of deliberate stops (0, SIGTERM 143, SIGINT 130, SIGKILL 137) and restart loops are not reported here.
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: migrate
+    type: python
+    state: { status: exited, running: false, exit_code: 0 }
+  - name: api
+    type: node
+    state: { status: exited, running: false, exit_code: 143 }
+  - name: cli
+    type: go
+    state: { status: exited, running: false, exit_code: 130 }
+  - name: slow-stop
+    type: java
+    state: { status: exited, running: false, exit_code: 137 }
+  - name: looping
+    type: python
+    state: { status: exited, running: false, exit_code: 1, restart_count: 5 }
+expect: []

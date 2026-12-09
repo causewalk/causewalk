@@ -1,0 +1,15 @@
+description: An error from an hour ago is outside the 15m window, and the same text in an application's log is not the database's own finding.
+source: PostgreSQL message text in a JDBC exception.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: db
+    type: postgres
+    state: { status: running, running: true }
+    logs:
+      - { at: -25m, stream: stderr, text: "2026-12-09 08:35:00.001 UTC [4121] FATAL:  sorry, too many clients already" }
+  - name: backend
+    type: spring-boot
+    state: { status: running, running: true }
+    logs:
+      - { at: -1m, stream: stderr, text: "org.postgresql.util.PSQLException: FATAL: sorry, too many clients already" }
+expect: []

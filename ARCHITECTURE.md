@@ -341,14 +341,14 @@ Supported matchers (v0.1):
 | Condition | Fields |
 |---|---|
 | `logs` | `contains_any`, `regex` (RE2, string or list), `ignore_case`, `within` (duration before collection), `stream` (`stdout`/`stderr`) |
-| `state` | `status`, `health` (only while running: Docker keeps stale health after a stop), `exit_code`, `restart_count`, `oom_killed`, `running`, `probe_output` (latest health probe output; same `contains_any`/`regex`/`ignore_case` as `logs`) |
+| `state` | `status`, `health` (only while running: Docker keeps stale health after a stop), `exit_code`, `restart_count`, `oom_killed`, `running`, `probe_output` (latest health probe output) and `error` (Docker's start error, e.g. "port is already allocated"); the last two take `contains_any`/`regex`/`ignore_case` like `logs` |
 | `events` | `action` (collected lifecycle events only), `min_count`, `exit_code`, `health` — evaluated inside the observation's real coverage; partial history is stated in the evidence |
 
-Integer fields take a number (= eq) or `{eq, ne, gt, gte, lt, lte}`. Each condition has exactly one of `logs`/`state`/`events`.
+Integer fields take a number (= eq) or `{eq, ne, gt, gte, lt, lte, in: [..], not_in: [..]}`. Each condition has exactly one of `logs`/`state`/`events`.
 
-Match semantics: `service_type` restricts by service type; every `all` condition must hold; without `all`, at least one `any` condition must hold; with `all`, `any` is corroboration — if none holds the finding is still raised with confidence lowered one level. Missing observations make a condition false, never true. Recommendation/verification steps are a string or `{text, command}`; `<container>` in either is replaced with the container name of the service the finding is about. A `state.health` match quotes the failing streak and the last probe output as evidence.
+Match semantics: `service_type` restricts by service type and `exclude_service_type` skips types a more specific rule covers (the generic `app.connection-refused` skips nginx, which `nginx.upstream-unavailable` reports); every `all` condition must hold; without `all`, at least one `any` condition must hold; with `all`, `any` is corroboration — if none holds the finding is still raised with confidence lowered one level. Missing observations make a condition false, never true. Recommendation/verification steps are a string or `{text, command}`; `<container>` in either is replaced with the container name of the service the finding is about. A `state.health` match quotes the failing streak and the last probe output as evidence.
 
-Anything beyond this → Go `Detector` (`ID()`, `Name()`, `Detect(*Snapshot) []model.Finding`, pure). The rule schema is versioned and validated at load time and in CI (`make rules`).
+Anything beyond this → Go `Detector` (`Info() DetectorInfo` with the same header fields as a rule, `Detect(*Snapshot) []model.Finding`, pure), living in `internal/providers/<name>/detectors.go` and returned by that package's `Detectors()`. Example: `docker.dependency-not-running` needs the graph. Detectors appear in `rules list|show` and need scenarios like rules. The rule schema is versioned and validated at load time and in CI (`make rules`).
 
 Evidence = the matching log lines/state fields, capped at N per finding (default 5), redacted.
 
@@ -357,7 +357,7 @@ Evidence = the matching log lines/state fields, capped at N per finding (default
 Input: raw findings, edges, evidence timestamps. Implemented in `diagnostics.Correlate` (v0.1); the v0.2 items are marked.
 
 1. **Same service.** A finding with role `symptom`/`either` is caused by the `role: cause` findings on the same service (Redis restart loop ← Redis AOF corruption).
-2. **Along edges.** For a finding on *A* (severity ≥ warning, role ≠ cause) and each dependency *B* (edge confidence ≥ medium): link to *B*'s top-level findings (severity ≥ error, not themselves explained by a same-service cause) unless *B*'s first evidence is later than *A*'s first evidence + 60 s. Only log and event evidence carries "when it started"; state evidence is stamped with the collection time and is ignored for ordering, so a state-only finding never blocks a link.
+2. **Along edges.** For a finding on *A* (severity ≥ warning, role ≠ cause) and each dependency *B* (edge confidence ≥ medium): link to *B*'s top-level findings (severity ≥ error, not themselves explained by a same-service cause) unless *B*'s first evidence is later than *A*'s first evidence + 60 s. Only log and event evidence carries "when it started"; other evidence (state, graph) is stamped with the collection time and is ignored for ordering, so it never blocks a link.
 3. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked across services, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what StackDoctor sees).
 4. **Rank** root causes by severity, confidence, then impact size (services reached through `impacts`). *v0.2:* edge confidence along the chain.
 5. **Impact chain** = breadth-first over `impacts`: `redis → backend → nginx`.
