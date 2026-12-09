@@ -250,7 +250,10 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 ```
 
 - Failures are values: a `TargetError` or `CapabilityGap` is recorded and the scan continues.
-- Log collection is bounded: default last 500 lines **and** last 30 minutes per container, configurable.
+- Log collection is bounded: default last 500 lines **and** last 30 minutes per container (`--log-lines`, `--since`); lines over 4 KiB are cut. Docker's multiplexed stdout/stderr stream is demultiplexed; TTY containers are read raw.
+- Container lifecycle events (`start`, `restart`, `die` with exit code, `oom`, `kill`, `stop`, `health_status`) are replayed once per target for the same window (`/events` with `until`, so the stream ends), at most 200 per container.
+  - **dockerd keeps only its last 256 events for replay.** Healthchecks emit three `exec_*` events per probe, so on a busy host the buffer covers only minutes (observed on a real server: no lifecycle events in a 2 h window). Events are therefore fetched without a server-side action filter, the raw count is checked, and when it reaches 75 % of the buffer (a real server returned 248, not 256) the observation's `since` is moved to the oldest replayed event and `truncated` is set. Erring this way only understates coverage.
+  - Consequence for diagnostics: events are evidence only inside their real coverage; *history* (restart loops, past OOMs) comes from `container.state` (restart count, exit code, `OOMKilled`, started/finished timestamps).
 
 ## 6. Dependency graph (`internal/graph`)
 
@@ -371,7 +374,8 @@ Correlation never deletes findings; it annotates them. All annotations are expla
   - Env var keys matching `(?i)(pass|secret|token|key|credential|auth|private)` → value masked.
   - URLs/DSNs: userinfo password masked (`postgres://user:****@db`).
   - Log lines: JWTs, bearer tokens, AWS keys, PEM blocks, generic `password=` patterns.
-  - Redaction is tested with a corpus in `testdata/redaction/`.
+  - Redaction is tested with a corpus in `testdata/redaction/corpus.txt` (fake secrets, one per line).
+  - Implementation (`internal/security`): the engine redacts each target's result before merging it into the report: service labels and meta, every string inside every observation payload (generic JSON walk; any string under a sensitive key is masked outright), gap reasons and error messages. An observation whose payload cannot be parsed is **dropped** with a gap (fail closed).
 - **Credentials**: `github.com/zalando/go-keyring`; config refers to `keyring://name`.
 - **No writes**: the Docker client can only send `GET` requests (a single `do` method hard-codes the method); there is no code path that could start, stop or modify a container. Tests assert that the fake daemon only ever sees `GET`.
 - **Telemetry**: none. No network calls except to configured targets.

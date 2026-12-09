@@ -112,7 +112,8 @@ func table(w io.Writer, svcs []model.Service, states map[model.ServiceID]model.C
 		state, health, restarts, ports := "?", "-", "-", "-"
 		if ok {
 			state = stateText(st, now)
-			if st.Health != "" {
+			// Docker keeps the last health status after a container stops; it is stale then.
+			if st.Health != "" && st.Running {
 				health = st.Health
 			}
 			restarts = strconv.Itoa(st.RestartCount)
@@ -242,12 +243,11 @@ func portsText(ports []model.PortMapping) string {
 	var parts []string
 	seen := map[string]bool{}
 	for _, p := range ports {
-		var s string
-		if p.HostPort != 0 {
-			s = fmt.Sprintf("%d→%d/%s", p.HostPort, p.ContainerPort, p.Protocol)
-		} else {
-			s = fmt.Sprintf("%d/%s", p.ContainerPort, p.Protocol)
+		// Only published ports are useful at a glance; exposed-only ports are in the JSON.
+		if p.HostPort == 0 {
+			continue
 		}
+		s := fmt.Sprintf("%d→%d/%s", p.HostPort, p.ContainerPort, p.Protocol)
 		if !seen[s] { // IPv4 and IPv6 bindings of the same port
 			seen[s] = true
 			parts = append(parts, s)

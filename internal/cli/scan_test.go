@@ -48,14 +48,18 @@ func fakeStack(t *testing.T) *dockertest.Daemon {
 	d := dockertest.New(t)
 	d.Add(dockertest.Fixture{ID: "a1", Name: "kfks-postgres-1", Image: "postgres:18", Status: "running", Health: "healthy",
 		Labels: compose("kfks", "postgres", "1"),
-		Ports:  map[string][]map[string]string{"5432/tcp": {{"HostIp": "0.0.0.0", "HostPort": "5432"}}}})
+		Ports: map[string][]map[string]string{
+			"5432/tcp": {{"HostIp": "0.0.0.0", "HostPort": "5432"}},
+			"9187/tcp": nil, // exposed, not published
+		}})
 	d.Add(dockertest.Fixture{ID: "b2", Name: "kfks-redis-1", Image: "redis:8-alpine", Status: "restarting", Restarts: 7, ExitCode: 1,
 		Labels: compose("kfks", "redis", "1")})
 	backend := compose("kfks", "backend", "2")
 	backend["stackdoctor.type"] = "spring-boot"
 	d.Add(dockertest.Fixture{ID: "c3", Name: "kfks-backend-2", Image: "my-company/backend:1.5.0", Status: "running", Health: "unhealthy",
 		Labels: backend})
-	d.Add(dockertest.Fixture{ID: "d4", Name: "scratchpad", Image: "acme/custom-postgres:1", Status: "exited", ExitCode: 0})
+	// Exited with a stale health status, like Harbor's trivy-adapter on a real server.
+	d.Add(dockertest.Fixture{ID: "d4", Name: "scratchpad", Image: "acme/custom-postgres:1", Status: "exited", ExitCode: 0, Health: "starting"})
 	return d
 }
 
@@ -85,6 +89,11 @@ func TestScanText(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, got)
 		}
 	}
+	for _, unwanted := range []string{" starting ", "9187"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("output should not show %q (stale health / unpublished port):\n%s", unwanted, got)
+		}
+	}
 	if strings.Index(got, "Compose project: kfks") > strings.Index(got, "Standalone containers") {
 		t.Errorf("standalone containers should be listed after compose projects:\n%s", got)
 	}
@@ -106,9 +115,46 @@ func TestScanJSON(t *testing.T) {
 			t.Errorf("backend service = %+v", svc)
 		}
 	}
-	if r.SchemaVersion != model.SchemaVersion || len(r.Services) != 4 || len(r.Observations) != 5 || len(r.Errors) != 0 {
+	if r.SchemaVersion != model.SchemaVersion || len(r.Services) != 4 || len(r.Observations) != 1+4*3 || len(r.Errors) != 0 {
 		t.Errorf("report: schema %d, %d services, %d observations, errors %v",
 			r.SchemaVersion, len(r.Services), len(r.Observations), r.Errors)
+	}
+}
+
+func TestScanJSONRedactsLogs(t *testing.T) {
+	t.Parallel()
+	d := fakeStack(t)
+	d.AddLogs("c3", false, dockertest.LogEntry{
+		At:     time.Date(2026, 12, 9, 9, 55, 0, 0, time.UTC),
+		Stream: "stderr",
+		Text:   "HikariPool-1 - Exception during pool initialization: jdbc:postgresql://app:Pa55w0rd@postgres:5432/kfks",
+	})
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"scan", "-o", "json"}, &out, &errOut, testDeps(d.Host())); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut.String())
+	}
+	if strings.Contains(out.String(), "Pa55w0rd") {
+		t.Fatal("password from container log leaked into JSON output")
+	}
+	if !strings.Contains(out.String(), "jdbc:postgresql://app:****@postgres:5432/kfks") {
+		t.Errorf("redacted log line missing from output")
+	}
+}
+
+func TestScanNoLogs(t *testing.T) {
+	t.Parallel()
+	d := fakeStack(t)
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"scan", "-o", "json", "--log-lines", "0"}, &out, &errOut, testDeps(d.Host())); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut.String())
+	}
+	if strings.Contains(out.String(), `"container.logs"`) {
+		t.Error("--log-lines 0 should disable log collection")
+	}
+	for _, req := range d.Requests() {
+		if strings.Contains(req, "/logs") {
+			t.Errorf("logs requested despite --log-lines 0: %s", req)
+		}
 	}
 }
 

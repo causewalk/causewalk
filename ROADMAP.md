@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **2 / 31 milestones**
+Progress: **5 / 31 milestones**
 
 ---
 
@@ -35,13 +35,16 @@ Goal: a repository an agent or contributor can work in productively from day one
 
 Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or SSH-reachable Docker host.
 
-- [ ] **M1.1 Local Docker discovery** — auto-detect active Docker context (Linux socket, Docker Desktop, Colima, OrbStack).
+- [x] **M1.1 Local Docker discovery** — auto-detect active Docker context (Linux socket, Docker Desktop, Colima, OrbStack).
   *AC:* `stackdoctor scan` lists containers with state, health, restarts, exit code, ports on all four setups with zero config.
-- [ ] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `stackdoctor.*` labels.
+  *Verified 2026-12-09* on a real Linux Docker 29.5 daemon (40 containers, 9 Compose projects, reached through an SSH-forwarded socket). Zero-config context detection for Docker Desktop / Colima / OrbStack is covered by unit tests only; re-check on a Mac with Docker running.
+- [x] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `stackdoctor.*` labels.
   *AC:* scan output grouped per project; type table covers postgres, redis, nginx, kafka, rabbitmq, mongo, harbor, mysql.
+  *Verified 2026-12-09* on the same server; the real data led to typing Harbor's bundled postgres/redis/nginx/registry by technology, recognising Prometheus exporters, Loki, Alertmanager and Debezium, hiding stale health of stopped containers and showing only published ports.
 - [ ] **M1.3 Remote SSH connection** — `target add --ssh`, `~/.ssh/config` aliases, agent auth, `known_hosts` enforcement, remote Docker via socket forwarding with CLI fallback.
   *AC:* `scan -t <alias>` works against a test VM with nothing installed on it; unknown host key is refused with fingerprint shown.
-- [ ] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
+- [x] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
+  *Verified 2026-12-09* on the real server: logs from 40 containers (3699 lines in 2 h, no gaps). Events revealed that dockerd's 256-event replay buffer is flooded by healthcheck `exec_*` events (248 in the buffer, all exec), so a 2 h window is really a few minutes; observations now report their actual coverage. Restart/OOM history must come from container state, not events.
 - [ ] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
 - [ ] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.

@@ -202,9 +202,15 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 		obs = append(obs, o)
 	}
 
+	since := now.Add(-opt.Window)
+	events, evErr := p.events(ctx, s.client, since, now)
+	if evErr != nil {
+		gaps = append(gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: "events", Reason: evErr.Error()})
+	}
+
 	type result struct {
-		obs *model.Observation
-		gap *model.CapabilityGap
+		obs  []model.Observation
+		gaps []model.CapabilityGap
 	}
 	results := make([]result, len(svcs))
 	sem := make(chan struct{}, max(opt.Concurrency, 1))
@@ -220,22 +226,43 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			ins, err := s.client.ContainerInspect(ctx, cid)
-			if err != nil {
+			res := &results[i]
+			gap := func(check string, err error) {
 				reason := err.Error()
 				var apiErr *APIError
 				if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
 					reason = "container disappeared during scan"
 				}
-				results[i].gap = &model.CapabilityGap{Target: t.Name, Provider: Name, Check: "inspect " + svc.Name, Reason: reason}
-				return
+				res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: check + " " + svc.Name, Reason: reason})
 			}
-			o, err := model.NewObservation(t.Name, Name, model.ObsContainerState, svc.ID, now, stateOf(ins))
+			add := func(kind string, payload any) {
+				o, err := model.NewObservation(t.Name, Name, kind, svc.ID, now, payload)
+				if err != nil {
+					gap(kind, err)
+					return
+				}
+				res.obs = append(res.obs, o)
+			}
+
+			ins, err := s.client.ContainerInspect(ctx, cid)
 			if err != nil {
-				results[i].gap = &model.CapabilityGap{Target: t.Name, Provider: Name, Check: "inspect " + svc.Name, Reason: err.Error()}
+				gap("inspect", err)
 				return
 			}
-			results[i].obs = &o
+			add(model.ObsContainerState, stateOf(ins))
+
+			if evErr == nil {
+				add(model.ObsContainerEvents, eventsFor(events, ins.ID, now))
+			}
+
+			if opt.LogTail > 0 {
+				raw, err := s.client.ContainerLogs(ctx, cid, ins.Config.Tty, opt.LogTail, since)
+				if err != nil {
+					gap("logs", err)
+					return
+				}
+				add(model.ObsContainerLogs, logsOf(raw, since, opt.LogTail))
+			}
 		}()
 	}
 	wg.Wait()
@@ -243,14 +270,83 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 		return nil, nil, err
 	}
 	for _, r := range results {
-		if r.obs != nil {
-			obs = append(obs, *r.obs)
-		}
-		if r.gap != nil {
-			gaps = append(gaps, *r.gap)
-		}
+		obs = append(obs, r.obs...)
+		gaps = append(gaps, r.gaps...)
 	}
 	return obs, gaps, nil
+}
+
+// overflowThreshold is the raw event count from which coverage is treated as partial.
+const overflowThreshold = DaemonEventBuffer * 3 / 4
+
+// maxEventsPerContainer bounds events kept per container (a restart loop can emit thousands).
+const maxEventsPerContainer = 200
+
+// eventWindow is the replayed events of one target, grouped by full container ID,
+// with the window they actually cover.
+type eventWindow struct {
+	byContainer map[string][]Event
+	// since is when coverage starts: the requested start, or the oldest replayed
+	// event when the daemon's buffer overflowed.
+	since     time.Time
+	truncated bool
+}
+
+// events fetches lifecycle events once per target.
+func (p *Provider) events(ctx context.Context, c *Client, since, until time.Time) (eventWindow, error) {
+	rep, err := c.ContainerEvents(ctx, since, until)
+	if err != nil {
+		return eventWindow{}, err
+	}
+	w := eventWindow{byContainer: map[string][]Event{}, since: since.UTC()}
+	// A (nearly) full buffer means older events in the window were probably discarded
+	// by dockerd. The threshold is deliberately below 256: a real server returned 248
+	// exec_* events for a 2h window. Erring this way only understates coverage, which
+	// is safe; overstating it would turn "not seen" into "did not happen".
+	if rep.Raw >= overflowThreshold && rep.Oldest.After(since) {
+		w.since, w.truncated = rep.Oldest, true
+	}
+	for _, e := range rep.Events {
+		w.byContainer[e.Actor.ID] = append(w.byContainer[e.Actor.ID], e)
+	}
+	return w, nil
+}
+
+func eventsFor(w eventWindow, id string, until time.Time) model.ContainerEvents {
+	evs := w.byContainer[id]
+	out := model.ContainerEvents{Since: w.since, Until: until.UTC(), Events: []model.ContainerEvent{}, Truncated: w.truncated}
+	if len(evs) > maxEventsPerContainer {
+		evs = evs[len(evs)-maxEventsPerContainer:] // keep the most recent
+		out.Truncated = true
+	}
+	for _, e := range evs {
+		action, detail, _ := strings.Cut(e.Action, ":")
+		ce := model.ContainerEvent{At: e.At(), Action: action}
+		if action == "health_status" {
+			ce.Health = strings.TrimSpace(detail)
+		}
+		if action == "die" {
+			if code, err := strconv.Atoi(e.Actor.Attributes["exitCode"]); err == nil {
+				ce.ExitCode = &code
+			}
+		}
+		out.Events = append(out.Events, ce)
+	}
+	return out
+}
+
+func logsOf(raw []RawLogLine, since time.Time, tail int) model.ContainerLogs {
+	out := model.ContainerLogs{Since: since.UTC(), Tail: tail, Lines: make([]model.LogLine, 0, len(raw))}
+	for _, l := range raw {
+		out.Lines = append(out.Lines, model.LogLine{At: l.At, Stream: l.Stream, Text: l.Text})
+		if strings.HasSuffix(l.Text, "…") && len(l.Text) > maxLineBytes {
+			out.Truncated = true
+		}
+	}
+	if len(raw) >= tail {
+		out.Truncated = true
+	}
+	return out
 }
 
 func stateOf(c ContainerJSON) model.ContainerState {

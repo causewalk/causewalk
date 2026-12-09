@@ -1,0 +1,18 @@
+# Redaction corpus: <text>\t<secret that must not survive>. All values are fake.
+# Use \n for newlines inside text.
+postgres://app:Xy7pQ2vL@db:5432/reporting	Xy7pQ2vL
+SPRING_DATASOURCE_PASSWORD=Kq9!mZ2r	Kq9!mZ2r
+export DB_PASS=Tr0ub4dor	Tr0ub4dor
+client_secret: "c9f8e7d6b5a4"	c9f8e7d6b5a4
+{"access_token":"ya29.a0AfH6SMBx"}	ya29.a0AfH6SMBx
+curl -H "Authorization: Bearer 9f86d081884c7d659a2f" http://api	9f86d081884c7d659a2f
+Authorization: Basic YWRtaW46cGFzc3dvcmQ=	YWRtaW46cGFzc3dvcmQ=
+jwt=eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYWRtaW4ifQ.c2lnbmF0dXJlLXZhbHVl	eyJyb2xlIjoiYWRtaW4ifQ
+using key AKIAJ7Q3EXAMPLEKEY12 for s3	AKIAJ7Q3EXAMPLEKEY12
+GITHUB_TOKEN ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789 set	ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789
+slack hook token xoxb-123456789012-abcdefghij	xoxb-123456789012-abcdefghij
+OPENAI_KEY sk-proj-abcdefghijklmnopqrstuv	sk-proj-abcdefghijklmnopqrstuv
+amqp://guest:Gu3stPw@rabbit:5672/	Gu3stPw
+redis-cli -a S3cr3tRedis --no-auth-warning; requirepass=S3cr3tRedis	requirepass=S3cr3tRedis
+-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAA\n-----END OPENSSH PRIVATE KEY-----	b3BlbnNzaC1rZXktdjEAAAA
+mongodb+srv://admin:M0ng0Pw@cluster0/db	M0ng0Pw

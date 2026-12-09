@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
 	"github.com/stackdoctor/stackdoctor/internal/model"
@@ -26,6 +27,10 @@ type Discoverer interface {
 type CollectOptions struct {
 	// Concurrency limits parallel requests per target.
 	Concurrency int
+	// Window is how far back logs and events are collected.
+	Window time.Duration
+	// LogTail caps log lines per service; 0 disables log collection.
+	LogTail int
 }
 
 // Collector gathers observations about discovered services (and the host).

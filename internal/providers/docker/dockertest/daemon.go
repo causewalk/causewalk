@@ -3,15 +3,18 @@
 package dockertest
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Daemon is a fake Docker daemon.
@@ -25,7 +28,20 @@ type Daemon struct {
 	version    map[string]any
 	list       []map[string]any
 	inspect    map[string]map[string]any // by full container id
+	logs       map[string][]LogEntry     // by full container id
+	tty        map[string]bool
+	events     []map[string]any
 }
+
+// LogEntry is a log line served by the fake daemon.
+type LogEntry struct {
+	At     time.Time
+	Stream string // stdout | stderr
+	Text   string
+}
+
+// eventBuffer mirrors dockerd's replay buffer size.
+const eventBuffer = 256
 
 var versionPrefix = regexp.MustCompile(`^/v[0-9.]+`)
 
@@ -47,6 +63,8 @@ func New(t testing.TB) *Daemon {
 			"Os": "linux", "Arch": "arm64", "Platform": map[string]any{"Name": "Docker Engine - Community"},
 		},
 		inspect: map[string]map[string]any{},
+		logs:    map[string][]LogEntry{},
+		tty:     map[string]bool{},
 	}
 	l, err := net.Listen("unix", d.Socket)
 	if err != nil {
@@ -81,7 +99,11 @@ func (d *Daemon) Requests() []string {
 
 func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
-	d.requests = append(d.requests, r.Method+" "+r.URL.Path)
+	req := r.Method + " " + r.URL.Path
+	if r.URL.RawQuery != "" {
+		req += "?" + r.URL.RawQuery
+	}
+	d.requests = append(d.requests, req)
 	d.mu.Unlock()
 
 	w.Header().Set("Api-Version", d.apiVersion)
@@ -111,6 +133,10 @@ func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 			list = []map[string]any{}
 		}
 		writeJSON(w, http.StatusOK, list)
+	case path == "/events":
+		d.serveEvents(w, r)
+	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/logs"):
+		d.serveLogs(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/logs"))
 	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
 		d.mu.Lock()
@@ -128,6 +154,110 @@ func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, found)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"message": "page not found"})
+	}
+}
+
+func (d *Daemon) fullID(prefix string) string {
+	for full := range d.inspect {
+		if strings.HasPrefix(full, prefix) {
+			return full
+		}
+	}
+	return ""
+}
+
+func (d *Daemon) serveLogs(w http.ResponseWriter, r *http.Request, id string) {
+	d.mu.Lock()
+	full := d.fullID(id)
+	entries := append([]LogEntry(nil), d.logs[full]...)
+	tty := d.tty[full]
+	d.mu.Unlock()
+	if full == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No such container: " + id})
+		return
+	}
+	if since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64); err == nil {
+		kept := entries[:0]
+		for _, e := range entries {
+			if e.At.Unix() >= since {
+				kept = append(kept, e)
+			}
+		}
+		entries = kept
+	}
+	if tail, err := strconv.Atoi(r.URL.Query().Get("tail")); err == nil && tail >= 0 && tail < len(entries) {
+		entries = entries[len(entries)-tail:]
+	}
+	w.WriteHeader(http.StatusOK)
+	for _, e := range entries {
+		line := e.Text + "\n"
+		if r.URL.Query().Get("timestamps") == "1" {
+			line = e.At.UTC().Format(time.RFC3339Nano) + " " + line
+		}
+		if tty {
+			_, _ = w.Write([]byte(line))
+			continue
+		}
+		stream := byte(1)
+		if e.Stream == "stderr" {
+			stream = 2
+		}
+		// Split every line over two frames to exercise reassembly.
+		half := len(line) / 2
+		for _, part := range []string{line[:half], line[half:]} {
+			hdr := make([]byte, 8)
+			hdr[0] = stream
+			binary.BigEndian.PutUint32(hdr[4:], uint32(len(part))) //nolint:gosec // test data is small
+			_, _ = w.Write(hdr)
+			_, _ = w.Write([]byte(part))
+		}
+	}
+}
+
+func (d *Daemon) serveEvents(w http.ResponseWriter, r *http.Request) {
+	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+	until, err := strconv.ParseInt(r.URL.Query().Get("until"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "fake daemon requires until (would stream forever)"})
+		return
+	}
+	d.mu.Lock()
+	events := append([]map[string]any(nil), d.events...)
+	d.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w)
+	for _, e := range events {
+		t, _ := e["time"].(int64)
+		if t >= since && t <= until {
+			_ = enc.Encode(e)
+		}
+	}
+}
+
+// AddLogs appends log lines to the container with the given id prefix.
+func (d *Daemon) AddLogs(idPrefix string, tty bool, entries ...LogEntry) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	full := d.fullID(idPrefix)
+	d.logs[full] = append(d.logs[full], entries...)
+	d.tty[full] = tty
+	if cfg, ok := d.inspect[full]["Config"].(map[string]any); ok {
+		cfg["Tty"] = tty // inspect must agree with the stream format
+	}
+}
+
+// AddEvent records a container event (action like "die" or "health_status: unhealthy").
+func (d *Daemon) AddEvent(idPrefix, action string, at time.Time, attrs map[string]string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.events = append(d.events, map[string]any{
+		"Type": "container", "Action": action, "time": at.Unix(), "timeNano": at.UnixNano(),
+		"Actor": map[string]any{"ID": d.fullID(idPrefix), "Attributes": attrs},
+	})
+	// Like dockerd, keep only the most recent 256 events for replay.
+	if n := len(d.events); n > eventBuffer {
+		d.events = d.events[n-eventBuffer:]
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/connection"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/stackdoctor/stackdoctor/internal/security"
 )
 
 // Stages recorded in model.TargetError.
@@ -73,7 +74,17 @@ func openConn(_ context.Context, t model.Target) (connection.Conn, error) {
 // ScanRequest selects what to scan.
 type ScanRequest struct {
 	Targets []model.Target
+	// Window is how far back logs and events are collected (default 30m).
+	Window time.Duration
+	// LogTail caps log lines per service (default 500); negative disables logs.
+	LogTail int
 }
+
+// Defaults for ScanRequest.
+const (
+	DefaultWindow  = 30 * time.Minute
+	DefaultLogTail = 500
+)
 
 // Scan discovers services and collects observations on every target in parallel.
 // Failures are recorded in the report; Scan itself only fails on invalid input.
@@ -95,7 +106,11 @@ func (e *Engine) Scan(ctx context.Context, req ScanRequest) (model.Report, error
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = e.scanTarget(ctx, t)
+			res := e.scanTarget(ctx, t, collectOptions(req, e.settings))
+			if e.settings.RedactSecrets {
+				res.redact()
+			}
+			results[i] = res
 		}()
 	}
 	wg.Wait()
@@ -117,7 +132,56 @@ type targetResult struct {
 	errors       []model.TargetError
 }
 
-func (e *Engine) scanTarget(ctx context.Context, t model.Target) targetResult {
+// redact removes secrets from everything a target produced, before it can reach
+// any renderer, snapshot or MCP client (AGENTS.md invariant 5). Observations whose
+// payload cannot be parsed are dropped rather than passed through: fail closed.
+func (res *targetResult) redact() {
+	for i := range res.services {
+		s := &res.services[i]
+		s.Labels = security.StringMap(s.Labels)
+		if s.Meta != nil {
+			if m, ok := security.Value(s.Meta).(map[string]any); ok {
+				s.Meta = m
+			}
+		}
+	}
+	kept := res.observations[:0]
+	for _, o := range res.observations {
+		data, ok := security.JSON(o.Data)
+		if !ok {
+			res.gaps = append(res.gaps, model.CapabilityGap{
+				Target: o.Target, Provider: o.Provider, Check: o.Kind,
+				Reason: "observation dropped: payload could not be redacted",
+			})
+			continue
+		}
+		o.Data = data
+		kept = append(kept, o)
+	}
+	res.observations = kept
+	for i := range res.gaps {
+		res.gaps[i].Reason = security.String(res.gaps[i].Reason)
+	}
+	for i := range res.errors {
+		res.errors[i].Message = security.String(res.errors[i].Message)
+	}
+}
+
+func collectOptions(req ScanRequest, s model.Settings) discovery.CollectOptions {
+	opt := discovery.CollectOptions{Concurrency: s.Concurrency, Window: req.Window, LogTail: req.LogTail}
+	if opt.Window <= 0 {
+		opt.Window = DefaultWindow
+	}
+	switch {
+	case opt.LogTail == 0:
+		opt.LogTail = DefaultLogTail
+	case opt.LogTail < 0:
+		opt.LogTail = 0
+	}
+	return opt
+}
+
+func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.CollectOptions) targetResult {
 	var res targetResult
 	fail := func(stage string, err error) {
 		res.errors = append(res.errors, model.TargetError{Target: t.Name, Stage: stage, Message: err.Error()})
@@ -162,7 +226,7 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target) targetResult {
 			res.services = append(res.services, s...)
 		}
 		if c, isC := p.(discovery.Collector); isC {
-			obs, gaps, err := c.Collect(ctx, t, conn, svcs, discovery.CollectOptions{Concurrency: e.settings.Concurrency})
+			obs, gaps, err := c.Collect(ctx, t, conn, svcs, opt)
 			res.gaps = append(res.gaps, gaps...)
 			if err != nil {
 				fail(StageCollect, fmt.Errorf("%s: %w", p.Name(), err))

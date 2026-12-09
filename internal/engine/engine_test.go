@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +96,51 @@ func TestProviderFilter(t *testing.T) {
 	}
 	if len(r.Services) != 0 {
 		t.Errorf("disabled provider ran: %+v", r.Services)
+	}
+}
+
+// leakyProvider emits secrets in every field the engine must redact.
+type leakyProvider struct{}
+
+func (leakyProvider) Name() string { return "leaky" }
+
+func (leakyProvider) Applies(_ context.Context, t model.Target, _ connection.Conn) (bool, []model.CapabilityGap, error) {
+	return true, []model.CapabilityGap{{Target: t.Name, Provider: "leaky", Check: "x", Reason: "dial tcp://admin:hunter2@db failed"}}, nil
+}
+
+func (leakyProvider) Discover(_ context.Context, t model.Target, _ connection.Conn) ([]model.Service, []model.CapabilityGap, error) {
+	return []model.Service{{
+		ID: model.MustServiceID(t.Name, model.KindContainer, "db"), Target: t.Name, Name: "db", Kind: model.KindContainer,
+		Labels: map[string]string{"stackdoctor.db-password": "hunter2"},
+		Meta:   map[string]any{"env": map[string]any{"POSTGRES_PASSWORD": "hunter2", "POSTGRES_USER": "app"}},
+	}}, nil, nil
+}
+
+func (leakyProvider) Collect(_ context.Context, t model.Target, _ connection.Conn, svcs []model.Service, _ discovery.CollectOptions) ([]model.Observation, []model.CapabilityGap, error) {
+	o, err := model.NewObservation(t.Name, "leaky", "container.logs", svcs[0].ID, time.Unix(0, 0),
+		map[string]any{"lines": []string{"connecting to postgres://app:hunter2@db/x"}})
+	bad := model.Observation{Target: t.Name, Provider: "leaky", Kind: "broken", Data: []byte(`{"text":"hunter2"`)}
+	return []model.Observation{o, bad}, nil, err
+}
+
+func TestScanRedactsEverything(t *testing.T) {
+	t.Parallel()
+	e := New("test", []discovery.Provider{leakyProvider{}})
+	r, err := e.Scan(context.Background(), ScanRequest{Targets: []model.Target{localTarget("a")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "hunter2") {
+		t.Fatalf("secret leaked into report: %s", out)
+	}
+	if !strings.Contains(string(out), `"POSTGRES_USER":"app"`) {
+		t.Errorf("non-secret value lost: %s", out)
+	}
+	if len(r.Observations) != 1 {
+		t.Errorf("unparseable observation must be dropped, got %d observations", len(r.Observations))
 	}
 }

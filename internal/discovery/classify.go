@@ -39,8 +39,16 @@ var imageTypes = map[string]string{
 	// Proxies and web servers
 	"nginx": "nginx", "nginxinc/nginx-unprivileged": "nginx", "openresty/openresty": "nginx",
 	"httpd": "apache", "traefik": "traefik", "haproxy": "haproxy", "caddy": "caddy", "envoyproxy/envoy": "envoy",
+	// Harbor ships stock technologies under its own names; type them by what they are
+	// so postgres/redis/nginx rules apply. Other goharbor/* images are "harbor".
+	"goharbor/harbor-db": "postgres", "goharbor/redis-photon": "redis",
+	"goharbor/nginx-photon": "nginx", "goharbor/registry-photon": "registry",
 	// Registries, storage, identity, observability
 	"registry": "registry", "minio/minio": "minio",
+	"prom/alertmanager": "alertmanager", "grafana/loki": "loki", "grafana/promtail": "promtail",
+	"grafana/alloy": "alloy", "grafana/tempo": "tempo", "jaegertracing/all-in-one": "jaeger",
+	// Change data capture
+	"debezium/connect": "debezium", "debezium/server": "debezium", "quay.io/debezium/connect": "debezium",
 	"quay.io/keycloak/keycloak": "keycloak", "keycloak/keycloak": "keycloak",
 	"prom/prometheus": "prometheus", "grafana/grafana": "grafana",
 }
@@ -65,6 +73,7 @@ var heuristicTokens = map[string]string{
 	"postgres": "postgres", "postgresql": "postgres", "mysql": "mysql", "mariadb": "mariadb",
 	"redis": "redis", "mongo": "mongodb", "mongodb": "mongodb", "kafka": "kafka",
 	"rabbitmq": "rabbitmq", "nginx": "nginx", "elasticsearch": "elasticsearch",
+	"debezium": "debezium",
 }
 
 // heuristicStopwords disqualify the heuristic: such images talk *to* a technology
@@ -98,14 +107,31 @@ func Classify(image string, labels map[string]string) (string, model.TypeSource)
 	if t, ok := imageTypes[last]; ok {
 		return t, model.TypeFromImage
 	}
+	// Prometheus exporters follow a strong naming convention (node-exporter, redis_exporter…).
+	if hasWord(last, "exporter") {
+		return "exporter", model.TypeFromImage
+	}
 	if t := heuristic(last); t != "" {
 		return t, model.TypeFromHeuristic
 	}
 	return TypeUnknown, model.TypeUnknown
 }
 
+func words(name string) []string {
+	return strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+}
+
+func hasWord(name, w string) bool {
+	for _, x := range words(name) {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}
+
 func heuristic(name string) string {
-	words := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+	words := words(name)
 	found := ""
 	for _, w := range words {
 		if heuristicStopwords[w] {

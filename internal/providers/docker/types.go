@@ -36,6 +36,7 @@ type ContainerJSON struct {
 	Config       struct {
 		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
+		Tty    bool              `json:"Tty"`
 	} `json:"Config"`
 	HostConfig struct {
 		RestartPolicy struct {

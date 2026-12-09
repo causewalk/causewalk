@@ -3,6 +3,7 @@ package docker_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -96,6 +97,9 @@ func TestProviderDiscoverAndCollect(t *testing.T) {
 
 	states := map[model.ServiceID]model.ContainerState{}
 	for _, o := range obs[1:] {
+		if o.Kind != model.ObsContainerState {
+			continue
+		}
 		var st model.ContainerState
 		if err := o.Decode(&st); err != nil {
 			t.Fatal(err)
@@ -166,4 +170,162 @@ func find(t *testing.T, svcs []model.Service, name string) model.Service {
 	}
 	t.Fatalf("service %s not found", name)
 	return model.Service{}
+}
+
+func TestProviderLogsAndEvents(t *testing.T) {
+	t.Parallel()
+	d := dockertest.New(t)
+	d.Add(dockertest.Fixture{ID: "aaa111", Name: "redis", Image: "redis:8", Status: "restarting", Restarts: 3, ExitCode: 1})
+	d.Add(dockertest.Fixture{ID: "bbb222", Name: "web", Image: "nginx:1", Status: "running", Health: "unhealthy"})
+
+	at := func(min int) time.Time { return fixedNow.Add(time.Duration(min) * time.Minute) }
+	d.AddLogs("aaa111", false,
+		dockertest.LogEntry{At: at(-90), Stream: "stdout", Text: "old line outside the window"},
+		dockertest.LogEntry{At: at(-5), Stream: "stdout", Text: "Reading RDB base file on AOF loading..."},
+		dockertest.LogEntry{At: at(-4), Stream: "stderr", Text: "Bad file format reading the append only file appendonly.aof.1.incr.aof"},
+		dockertest.LogEntry{At: at(-3), Stream: "stderr", Text: strings.Repeat("x", 5000)},
+	)
+	d.AddLogs("bbb222", true, dockertest.LogEntry{At: at(-1), Stream: "stdout", Text: "upstream timed out (110: Connection timed out)"})
+	d.AddEvent("aaa111", "die", at(-4), map[string]string{"exitCode": "1", "name": "redis"})
+	d.AddEvent("aaa111", "restart", at(-4), nil)
+	d.AddEvent("bbb222", "health_status: unhealthy", at(-2), nil)
+	d.AddEvent("bbb222", "exec_start: curl -f localhost", at(-2), nil)        // noise, must be filtered
+	d.AddEvent("aaa111", "die", at(-120), map[string]string{"exitCode": "0"}) // outside window
+
+	p := docker.New(envFor(d.Host()), func() time.Time { return fixedNow })
+	defer p.Close()
+	ctx, conn := context.Background(), connection.NewLocal()
+	svcs, _, err := p.Discover(ctx, local, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, gaps, err := p.Collect(ctx, local, conn, svcs, discovery.CollectOptions{Concurrency: 2, Window: 30 * time.Minute, LogTail: 2})
+	if err != nil || len(gaps) != 0 {
+		t.Fatalf("Collect: %v, gaps %+v", err, gaps)
+	}
+
+	logs := map[string]model.ContainerLogs{}
+	events := map[string]model.ContainerEvents{}
+	for _, o := range obs {
+		switch o.Kind {
+		case model.ObsContainerLogs:
+			var l model.ContainerLogs
+			if err := o.Decode(&l); err != nil {
+				t.Fatal(err)
+			}
+			logs[string(o.Service)] = l
+		case model.ObsContainerEvents:
+			var e model.ContainerEvents
+			if err := o.Decode(&e); err != nil {
+				t.Fatal(err)
+			}
+			events[string(o.Service)] = e
+		}
+	}
+
+	rl := logs["local/container/redis"]
+	if len(rl.Lines) != 2 || !rl.Truncated || rl.Tail != 2 {
+		t.Fatalf("redis logs: tail must keep the last 2 lines and mark truncation: %+v", rl)
+	}
+	if l := rl.Lines[0]; l.Stream != "stderr" || !strings.HasPrefix(l.Text, "Bad file format") || !l.At.Equal(at(-4)) {
+		t.Errorf("demuxed line = %+v", l)
+	}
+	if l := rl.Lines[1]; len(l.Text) > 4096+len("…") || !strings.HasSuffix(l.Text, "…") {
+		t.Errorf("long line not truncated: %d bytes", len(l.Text))
+	}
+	if wl := logs["local/container/web"]; len(wl.Lines) != 1 || wl.Lines[0].Text != "upstream timed out (110: Connection timed out)" || wl.Lines[0].Stream != "stdout" {
+		t.Errorf("tty logs = %+v", wl)
+	}
+
+	re := events["local/container/redis"].Events
+	if len(re) != 2 || re[0].Action != "die" || re[0].ExitCode == nil || *re[0].ExitCode != 1 || re[1].Action != "restart" {
+		t.Errorf("redis events = %+v", re)
+	}
+	we := events["local/container/web"].Events
+	if len(we) != 1 || we[0].Action != "health_status" || we[0].Health != "unhealthy" {
+		t.Errorf("web events = %+v", we)
+	}
+
+	var sawLogsQuery, sawEventsQuery bool
+	for _, req := range d.Requests() {
+		if strings.Contains(req, "/logs?") {
+			sawLogsQuery = strings.Contains(req, "tail=2") && strings.Contains(req, "timestamps=1") &&
+				strings.Contains(req, "since="+strconv.FormatInt(at(-30).Unix(), 10))
+		}
+		if strings.Contains(req, "/events?") {
+			sawEventsQuery = strings.Contains(req, "until="+strconv.FormatInt(fixedNow.Unix(), 10))
+		}
+	}
+	if !sawLogsQuery || !sawEventsQuery {
+		t.Errorf("logs/events not bounded by window and tail: %v", d.Requests())
+	}
+}
+
+// On a busy host, healthcheck exec_* events overflow dockerd's 256-event replay
+// buffer within minutes. Seen on a real server: zero lifecycle events in a 2h window.
+// The observation must say the window is not covered instead of implying "nothing happened".
+func TestProviderEventBufferOverflow(t *testing.T) {
+	t.Parallel()
+	at := func(sec int) time.Time { return fixedNow.Add(time.Duration(sec) * time.Second) }
+	tests := []struct {
+		name          string
+		execEvents    int
+		wantTruncated bool
+		wantSince     time.Time
+	}{
+		{"buffer full", 300, true, at(-600 + 300 - 256)},
+		// Exactly what a real server returned for a 2h window: 248 exec_* events, no lifecycle events.
+		{"nearly full, seen in production", 248, true, at(-600)},
+		{"quiet host", 20, false, fixedNow.Add(-2 * time.Hour)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			testEventCoverage(t, tt.execEvents, tt.wantTruncated, tt.wantSince)
+		})
+	}
+}
+
+func testEventCoverage(t *testing.T, execEvents int, wantTruncated bool, wantSince time.Time) {
+	t.Helper()
+	d := dockertest.New(t)
+	d.Add(dockertest.Fixture{ID: "aaa111", Name: "kafka", Image: "apache/kafka:4.1.1", Status: "running", Health: "healthy", Restarts: 4})
+	at := func(sec int) time.Time { return fixedNow.Add(time.Duration(sec) * time.Second) }
+	for i := 0; i < execEvents; i++ {
+		d.AddEvent("aaa111", "exec_start: /bin/sh -c healthcheck", at(-600+i), nil)
+	}
+
+	p := docker.New(envFor(d.Host()), func() time.Time { return fixedNow })
+	defer p.Close()
+	ctx, conn := context.Background(), connection.NewLocal()
+	svcs, _, err := p.Discover(ctx, local, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, _, err := p.Collect(ctx, local, conn, svcs, discovery.CollectOptions{Concurrency: 1, Window: 2 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ev model.ContainerEvents
+	for _, o := range obs {
+		if o.Kind == model.ObsContainerEvents {
+			if err := o.Decode(&ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if ev.Truncated != wantTruncated {
+		t.Errorf("truncated = %v, want %v", ev.Truncated, wantTruncated)
+	}
+	if !ev.Since.Equal(wantSince) {
+		t.Errorf("coverage since = %v, want %v (requested %v)", ev.Since, wantSince, fixedNow.Add(-2*time.Hour))
+	}
+	if len(ev.Events) != 0 {
+		t.Errorf("exec_* noise must be filtered out, got %+v", ev.Events)
+	}
+	for _, req := range d.Requests() {
+		if strings.Contains(req, "/events?") && strings.Contains(req, "event") && strings.Contains(req, "health_status") {
+			t.Errorf("events must not be filtered server-side (raw count needed): %s", req)
+		}
+	}
 }
