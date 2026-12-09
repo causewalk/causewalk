@@ -13,9 +13,12 @@ const (
 
 // DockerEngine describes the Docker daemon StackDoctor connected to.
 type DockerEngine struct {
-	Context    string `json:"context,omitempty"`
-	Host       string `json:"host"`
-	Source     string `json:"source"`
+	Context string `json:"context,omitempty"`
+	Host    string `json:"host"`
+	Source  string `json:"source"`
+	// Via is the tunnel to the daemon when it is not local, e.g.
+	// "ssh deploy@10.0.0.5:22 (socket forwarding)".
+	Via        string `json:"via,omitempty"`
 	Version    string `json:"version"`
 	APIVersion string `json:"api_version"`
 	OS         string `json:"os"`

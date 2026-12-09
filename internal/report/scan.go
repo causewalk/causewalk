@@ -61,7 +61,11 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 			if en.Context != "" {
 				p.line("    Context:       %s", en.Context)
 			}
-			p.line("    Connected via: %s", en.Host)
+			if en.Via != "" {
+				p.line("    Connected via: %s → %s", en.Via, en.Host)
+			} else {
+				p.line("    Connected via: %s", en.Host)
+			}
 			engine := "Docker " + en.Version
 			if en.Platform != "" {
 				engine += " · " + en.Platform

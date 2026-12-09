@@ -32,6 +32,7 @@ type Engine struct {
 	diag      *diagnostics.Engine
 	// open opens a connection to a target; replaceable in tests.
 	open func(ctx context.Context, t model.Target) (connection.Conn, error)
+	ssh  connection.SSHOptions
 }
 
 // Option configures an Engine.
@@ -46,6 +47,9 @@ func WithSettings(s model.Settings) Option { return func(e *Engine) { e.settings
 // WithDiagnostics sets the rule engine used by Diagnose.
 func WithDiagnostics(d *diagnostics.Engine) Option { return func(e *Engine) { e.diag = d } }
 
+// WithSSH sets how SSH targets are reached (local ~/.ssh, host key policy).
+func WithSSH(o connection.SSHOptions) Option { return func(e *Engine) { e.ssh = o } }
+
 // WithOpener overrides how target connections are opened (tests).
 func WithOpener(open func(context.Context, model.Target) (connection.Conn, error)) Option {
 	return func(e *Engine) { e.open = open }
@@ -58,21 +62,21 @@ func New(version string, providers []discovery.Provider, opts ...Option) *Engine
 		settings:  model.DefaultSettings(),
 		version:   version,
 		now:       time.Now,
-		open:      openConn,
 	}
+	e.open = e.openConn
 	for _, o := range opts {
 		o(e)
 	}
 	return e
 }
 
-func openConn(_ context.Context, t model.Target) (connection.Conn, error) {
+func (e *Engine) openConn(ctx context.Context, t model.Target) (connection.Conn, error) {
 	switch t.Connection.Type {
 	case model.ConnLocal, model.ConnDockerContext:
 		// Docker contexts resolve to a local socket; SSH contexts are rejected when dialing.
 		return connection.NewLocal(), nil
 	case model.ConnSSH:
-		return nil, fmt.Errorf("SSH targets are not supported yet (planned for M1.3)")
+		return connection.DialSSH(ctx, t.Connection.Host, e.ssh)
 	default:
 		return nil, fmt.Errorf("unknown connection type %q", t.Connection.Type)
 	}

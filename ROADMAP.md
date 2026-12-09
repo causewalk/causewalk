@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **10 / 31 milestones**
+Progress: **11 / 31 milestones**
 
 ---
 
@@ -41,8 +41,9 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
 - [x] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `stackdoctor.*` labels.
   *AC:* scan output grouped per project; type table covers postgres, redis, nginx, kafka, rabbitmq, mongo, harbor, mysql.
   *Verified 2026-12-09* on the same server; the real data led to typing Harbor's bundled postgres/redis/nginx/registry by technology, recognising Prometheus exporters, Loki, Alertmanager and Debezium, hiding stale health of stopped containers and showing only published ports.
-- [ ] **M1.3 Remote SSH connection** — `target add --ssh`, `~/.ssh/config` aliases, agent auth, `known_hosts` enforcement, remote Docker via socket forwarding with CLI fallback.
+- [x] **M1.3 Remote SSH connection** — `target add --ssh`, `~/.ssh/config` aliases, agent auth, `known_hosts` enforcement, remote Docker via socket forwarding with CLI fallback.
   *AC:* `scan -t <alias>` works against a test VM with nothing installed on it; unknown host key is refused with fingerprint shown.
+  *Done 2026-12-09:* `-t` (alias, user@host, saved target), `target add|list|remove`, ProxyJump, agent + key auth (encrypted keys → `ssh-add` hint), known_hosts with `--accept-new-host`, socket forwarding with `docker system dial-stdio` fallback, `DOCKER_HOST=ssh://` contexts. Verified on a real Linux host with nothing installed: `scan -t user@host` listed all 40 containers via socket forwarding; with an empty known_hosts the host was refused with its SHA256 fingerprint (exit 3).
 - [x] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
   *Verified 2026-12-09* on the real server: logs from 40 containers (3699 lines in 2 h, no gaps). Events revealed that dockerd's 256-event replay buffer is flooded by healthcheck `exec_*` events (248 in the buffer, all exec), so a 2 h window is really a few minutes; observations now report their actual coverage. Restart/OOM history must come from container state, not events.
 - [x] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.

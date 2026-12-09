@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -31,13 +32,17 @@ func testDeps(host string) deps {
 				Home: "/home/u", FS: fstest.MapFS{},
 			}, nil
 		},
-		engine: func(p []discovery.Provider) (*engine.Engine, error) {
+		engine: func(p []discovery.Provider, opts ...engine.Option) (*engine.Engine, error) {
 			diag, err := builtinDiagnostics()
 			if err != nil {
 				return nil, err
 			}
-			return engine.New("test", p, engine.WithClock(now), engine.WithDiagnostics(diag)), nil
+			return engine.New("test", p, append([]engine.Option{engine.WithClock(now), engine.WithDiagnostics(diag)}, opts...)...), nil
 		},
+		sshEnv: func() (connection.SSHEnv, error) {
+			return connection.SSHEnv{}, errors.New("no SSH in this test")
+		},
+		configPath: func() (string, error) { return "/nonexistent/stackdoctor/config.yaml", nil },
 	}
 }
 

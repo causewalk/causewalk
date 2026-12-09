@@ -1,16 +1,17 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/stackdoctor/stackdoctor/internal/config"
 	"github.com/stackdoctor/stackdoctor/internal/connection"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
 	"github.com/stackdoctor/stackdoctor/internal/report"
 	"github.com/stackdoctor/stackdoctor/internal/version"
@@ -28,8 +29,11 @@ func (e exitError) Error() string { return e.msg }
 type deps struct {
 	now     func() time.Time
 	dockerE func() (connection.DockerEnv, error)
-	engine  func(providers []discovery.Provider) (*engine.Engine, error)
+	engine  func(providers []discovery.Provider, opts ...engine.Option) (*engine.Engine, error)
 	getenv  func(string) string
+	sshEnv  func() (connection.SSHEnv, error)
+	// configPath is the user config file holding saved targets.
+	configPath func() (string, error)
 }
 
 func defaultDeps() deps {
@@ -37,12 +41,20 @@ func defaultDeps() deps {
 		now:     time.Now,
 		dockerE: connection.OSDockerEnv,
 		getenv:  os.Getenv,
-		engine: func(p []discovery.Provider) (*engine.Engine, error) {
+		sshEnv:  connection.OSSSHEnv,
+		configPath: func() (string, error) {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", fmt.Errorf("find home directory: %w", err)
+			}
+			return config.Path(os.Getenv, home), nil
+		},
+		engine: func(p []discovery.Provider, opts ...engine.Option) (*engine.Engine, error) {
 			diag, err := builtinDiagnostics()
 			if err != nil {
 				return nil, err
 			}
-			return engine.New(version.Version, p, engine.WithDiagnostics(diag)), nil
+			return engine.New(version.Version, p, append([]engine.Option{engine.WithDiagnostics(diag)}, opts...)...), nil
 		},
 	}
 }
@@ -54,12 +66,18 @@ type collectFlags struct {
 	contextArg string
 	since      time.Duration
 	logLines   int
+	targets    []string
+	acceptNew  bool
 }
 
 func (f *collectFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&f.output, "output", "o", "text", "output format: text or json")
 	cmd.Flags().StringVar(&f.color, "color", colorAuto, "colour in text output: auto (only on a terminal), always or never; NO_COLOR is honoured")
 	cmd.Flags().StringVar(&f.contextArg, "context", "", "Docker context to use instead of the active one")
+	cmd.Flags().StringArrayVarP(&f.targets, "target", "t", nil,
+		"target to scan: a name from `stackdoctor target list`, an ~/.ssh/config alias, user@host[:port] or \"local\" (repeatable)")
+	cmd.Flags().BoolVar(&f.acceptNew, "accept-new-host", false,
+		"trust and record the SSH host key of a host not yet in known_hosts (verify its fingerprint first); a changed key is always refused")
 	cmd.Flags().DurationVar(&f.since, "since", engine.DefaultWindow, "how far back to collect logs and events")
 	cmd.Flags().IntVar(&f.logLines, "log-lines", engine.DefaultLogTail, "max log lines per container (0 disables logs)")
 }
@@ -77,19 +95,54 @@ func (f *collectFlags) validate() error {
 	if f.logLines < 0 || f.logLines > 10000 {
 		return usageError{fmt.Errorf("invalid --log-lines %d (want 0-10000)", f.logLines)}
 	}
+	if f.contextArg != "" && len(f.targets) > 0 {
+		return usageError{errors.New("use either --context or --target, not both")}
+	}
 	return nil
 }
 
-func (f *collectFlags) request() engine.ScanRequest {
+// request builds the scan request from the flags; see targets.go for how
+// targets are resolved.
+func (d deps) request(f *collectFlags) (engine.ScanRequest, error) {
 	tail := f.logLines
 	if tail == 0 {
 		tail = -1 // engine: negative disables logs
 	}
-	target := model.Target{Name: "local", Connection: model.ConnectionSpec{Type: model.ConnLocal}}
-	if f.contextArg != "" {
-		target.Connection = model.ConnectionSpec{Type: model.ConnDockerContext, Context: f.contextArg}
+	targets, err := d.resolveTargets(f)
+	if err != nil {
+		return engine.ScanRequest{}, err
 	}
-	return engine.ScanRequest{Targets: []model.Target{target}, Window: f.since, LogTail: tail}
+	return engine.ScanRequest{Targets: targets, Window: f.since, LogTail: tail}, nil
+}
+
+// prepare validates flags and builds the providers, engine and request shared
+// by scan and diagnose. The caller runs cleanup.
+func (d deps) prepare(f *collectFlags) (*engine.Engine, engine.ScanRequest, func(), error) {
+	if err := f.validate(); err != nil {
+		return nil, engine.ScanRequest{}, nil, err
+	}
+	req, err := d.request(f)
+	if err != nil {
+		return nil, engine.ScanRequest{}, nil, err
+	}
+	var opts []engine.Option
+	if needsSSH(req.Targets) {
+		env, err := d.sshEnv()
+		if err != nil {
+			return nil, engine.ScanRequest{}, nil, err
+		}
+		opts = append(opts, engine.WithSSH(connection.SSHOptions{Env: env, AcceptNewHost: f.acceptNew}))
+	}
+	ps, closeAll, err := d.providers()
+	if err != nil {
+		return nil, engine.ScanRequest{}, nil, err
+	}
+	eng, err := d.engine(ps, opts...)
+	if err != nil {
+		closeAll()
+		return nil, engine.ScanRequest{}, nil, err
+	}
+	return eng, req, closeAll, nil
 }
 
 // providers builds the provider set for a run; the caller closes it.
@@ -106,26 +159,22 @@ func newScanCmd(d deps) *cobra.Command {
 	var f collectFlags
 	cmd := &cobra.Command{
 		Use:   "scan",
-		Short: "Discover containers on the local Docker host",
+		Short: "Discover containers on the local Docker host or over SSH",
 		Long: "Scan connects to the active Docker context (Docker Desktop, Colima, OrbStack or\n" +
 			"the Linux socket) without any configuration and lists what it finds.\n\n" +
+			"With -t it reaches remote hosts over SSH instead: nothing is installed there.\n" +
+			"Host keys are checked against known_hosts; auth uses ssh-agent and your keys.\n\n" +
 			"It is read-only: nothing on the host is changed.",
-		Example: "  stackdoctor scan\n  stackdoctor scan --context colima\n  stackdoctor scan -o json --since 2h --log-lines 1000",
-		Args:    cobra.NoArgs,
+		Example: "  stackdoctor scan\n  stackdoctor scan --context colima\n  stackdoctor scan -t prod-app          # ~/.ssh/config alias or saved target\n" +
+			"  stackdoctor scan -t deploy@10.0.0.5 -t deploy@10.0.0.6\n  stackdoctor scan -o json --since 2h --log-lines 1000",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := f.validate(); err != nil {
-				return err
-			}
-			ps, closeAll, err := d.providers()
+			eng, req, cleanup, err := d.prepare(&f)
 			if err != nil {
 				return err
 			}
-			defer closeAll()
-			eng, err := d.engine(ps)
-			if err != nil {
-				return err
-			}
-			r, err := eng.Scan(cmd.Context(), f.request())
+			defer cleanup()
+			r, err := eng.Scan(cmd.Context(), req)
 			if err != nil {
 				return usageError{err}
 			}

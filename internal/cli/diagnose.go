@@ -29,9 +29,6 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 		Example: "  stackdoctor diagnose\n  stackdoctor diagnose --since 2h\n  stackdoctor diagnose -o json --fail-on error",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := f.validate(); err != nil {
-				return err
-			}
 			minSev, err := model.ParseSeverity(minSeverity)
 			if err != nil {
 				return usageError{fmt.Errorf("invalid --min-severity: %w", err)}
@@ -40,16 +37,12 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 			if err != nil {
 				return usageError{fmt.Errorf("invalid --fail-on: %w", err)}
 			}
-			ps, closeAll, err := d.providers()
+			eng, req, cleanup, err := d.prepare(&f)
 			if err != nil {
 				return err
 			}
-			defer closeAll()
-			eng, err := d.engine(ps)
-			if err != nil {
-				return err
-			}
-			r, err := eng.Diagnose(cmd.Context(), f.request())
+			defer cleanup()
+			r, err := eng.Diagnose(cmd.Context(), req)
 			if err != nil {
 				return usageError{err}
 			}

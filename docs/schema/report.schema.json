@@ -212,6 +212,10 @@
         },
         "version": {
           "type": "string"
+        },
+        "via": {
+          "description": "Via is the tunnel to the daemon when it is not local, e.g. \"ssh deploy@10.0.0.5:22 (socket forwarding)\".",
+          "type": "string"
         }
       },
       "required": [

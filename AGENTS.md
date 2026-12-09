@@ -41,7 +41,8 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 |---|---|
 | `cmd/stackdoctor/` | `main.go` only |
 | `internal/model/` | Core types; the JSON output schema. No internal imports. |
-| `internal/connection/` | local / ssh / docker-context connections, command allowlist |
+| `internal/connection/` | local / ssh / docker-context connections, command allowlist; `sshtest/` in-process SSH server |
+| `internal/config/` | User config file (saved targets) |
 | `internal/providers/<name>/` | One provider per technology |
 | `internal/discovery/` | Provider registry, image → service type table |
 | `internal/graph/` | Dependency graph, edge inference helpers, exporters |
@@ -57,7 +58,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 
 ## 5. Code conventions
 
-- Go ≥ 1.23, `gofmt`/`goimports`, `golangci-lint` config in repo is the source of truth.
+- Go ≥ 1.26, `gofmt`/`goimports`, `golangci-lint` config in repo is the source of truth.
 - Every I/O function takes `context.Context` first and respects cancellation and timeouts.
 - Errors: wrap with `fmt.Errorf("collect docker logs for %s: %w", id, err)`. No `panic` outside `main` and tests.
 - Logging: `log/slog`, to stderr, off by default (`--debug` enables). Never log secrets or raw observation payloads.

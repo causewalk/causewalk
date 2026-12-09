@@ -57,6 +57,7 @@ func NewClient(dialer connection.Dialer, endpoint connection.DockerEndpoint) (*C
 			return dialer.DialContext(ctx, network, address)
 		},
 		MaxIdleConns:          4,
+		MaxConnsPerHost:       4, // bounds SSH channels per target too
 		IdleConnTimeout:       30 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 		DisableCompression:    true,
@@ -152,7 +153,9 @@ func classifyDialError(err error) error {
 	switch {
 	case errors.Is(err, syscall.ENOENT), errors.Is(err, syscall.ECONNREFUSED):
 		return fmt.Errorf("%w: %w", ErrDaemonUnreachable, err)
-	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
+	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM),
+		// over SSH the remote error only arrives as text
+		strings.Contains(strings.ToLower(err.Error()), "permission denied"):
 		return fmt.Errorf("%w: %w", ErrPermissionDenied, err)
 	default:
 		return err

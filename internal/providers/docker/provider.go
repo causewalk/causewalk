@@ -45,6 +45,18 @@ type Provider struct {
 type session struct {
 	client   *Client
 	endpoint connection.DockerEndpoint
+	via      func() string // nil for local daemons
+}
+
+// RemoteSocket is where the daemon listens on an SSH target. If it is not
+// there (rootless Docker, custom DOCKER_HOST), the SSH dialer falls back to
+// `docker system dial-stdio`, which finds the daemon the way the target's own
+// docker CLI does.
+const RemoteSocket = "/var/run/docker.sock"
+
+// sshDockerDialer is implemented by connection.SSH.
+type sshDockerDialer interface {
+	DockerDialer(path string) *connection.DockerDialer
 }
 
 var (
@@ -90,36 +102,55 @@ func (p *Provider) session(ctx context.Context, t model.Target, c connection.Con
 		return s, nil
 	}
 
-	var override string
-	if t.Connection.Type == model.ConnDockerContext {
-		override = t.Connection.Context
+	var (
+		ep     connection.DockerEndpoint
+		dialer connection.Dialer = c
+		via    func() string
+		err    error
+	)
+	if t.Connection.Type == model.ConnSSH {
+		ep = connection.DockerEndpoint{Host: "unix://" + RemoteSocket, Source: "default socket on the SSH target"}
+		if sd, ok := c.(sshDockerDialer); ok {
+			dd := sd.DockerDialer(RemoteSocket)
+			dialer, via = dd, dd.Via
+		}
+	} else {
+		var override string
+		if t.Connection.Type == model.ConnDockerContext {
+			override = t.Connection.Context
+		}
+		ep, err = connection.ResolveDockerEndpoint(p.env, override)
+		if err != nil {
+			return nil, err
+		}
 	}
-	ep, err := connection.ResolveDockerEndpoint(p.env, override)
-	if err != nil {
-		return nil, err
-	}
-	client, err := NewClient(c, ep)
+	client, err := NewClient(dialer, ep)
 	if err != nil {
 		return nil, err
 	}
 	if err := client.Ping(ctx); err != nil {
 		client.Close()
-		return nil, explain(err, ep)
+		return nil, explain(err, ep, via)
 	}
-	s := &session{client: client, endpoint: ep}
+	s := &session{client: client, endpoint: ep, via: via}
 	p.clients[t.Name] = s
 	return s, nil
 }
 
 // explain turns a connection error into an actionable message.
-func explain(err error, ep connection.DockerEndpoint) error {
+func explain(err error, ep connection.DockerEndpoint, via func() string) error {
 	where := ep.Host
 	if ep.Context != "" {
 		where = fmt.Sprintf("%s (context %q, from %s)", ep.Host, ep.Context, ep.Source)
 	}
+	if via != nil {
+		where = ep.Host + " on " + via()
+	}
 	switch {
 	case errors.Is(err, ErrDaemonUnreachable):
 		return fmt.Errorf("cannot connect to the Docker daemon at %s: is Docker running? %w", where, err)
+	case errors.Is(err, ErrPermissionDenied) && via != nil:
+		return fmt.Errorf("no permission to use the Docker socket at %s: add the SSH user to the docker group on the target (read access to the socket is enough for StackDoctor, but Docker has no read-only group): %w", where, err)
 	case errors.Is(err, ErrPermissionDenied):
 		return fmt.Errorf("no permission to use the Docker socket at %s (on Linux, add your user to the docker group): %w", where, err)
 	default:
@@ -193,7 +224,7 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 		gaps = append(gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: "engine.version", Reason: err.Error()})
 	} else {
 		o, err := model.NewObservation(t.Name, Name, model.ObsDockerEngine, "", now, model.DockerEngine{
-			Context: s.endpoint.Context, Host: s.endpoint.Host, Source: s.endpoint.Source,
+			Context: s.endpoint.Context, Host: s.endpoint.Host, Source: s.endpoint.Source, Via: s.viaText(),
 			Version: v.Version, APIVersion: v.APIVersion, OS: v.Os, Arch: v.Arch, Platform: v.Platform.Name,
 		})
 		if err != nil {
@@ -459,4 +490,11 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+func (s *session) viaText() string {
+	if s.via == nil {
+		return ""
+	}
+	return s.via()
 }

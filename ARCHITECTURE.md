@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft v0.1 |
 | Last updated | 2026-12-09 |
-| Language | Go (≥ 1.23) |
+| Language | Go (≥ 1.26, required by current `golang.org/x/crypto`) |
 | Related | [PRD.md](PRD.md) · [ROADMAP.md](ROADMAP.md) · [AGENTS.md](AGENTS.md) |
 
 This document describes how StackDoctor is built. The PRD says *what* and *why*; this says *how*. When code and this document disagree, fix one of them in the same PR.
@@ -160,16 +160,24 @@ type Conn interface {
 
 ### SSH details
 
-- Parse `~/.ssh/config` (`github.com/kevinburke/ssh_config`) for `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`.
-- Auth: `ssh-agent` (`SSH_AUTH_SOCK`) first, then identity files (passphrase prompt via TTY only, never stored).
-- Host keys: `knownhosts` from `x/crypto/ssh/knownhosts`; unknown host → error with the fingerprint and an explicit `--accept-new-host` flag.
-- One SSH connection per target, multiplexed channels; bounded concurrent sessions (default 4).
+Implementation: `internal/connection/ssh.go`, `sshconfig.go`, `sshdocker.go`; tests run against the in-process server in `internal/connection/sshtest`.
+
+- **Destinations**: an `~/.ssh/config` alias, `user@host[:port]` or `ssh://user@host[:port]`. `~/.ssh/config` is read with `github.com/kevinburke/ssh_config` for `HostName`, `User`, `Port`, `IdentityFile`, `IdentityAgent`, `UserKnownHostsFile` and `ProxyJump` (tokens `%h %r %u %d`, `~`). Values on the command line win. Destinations starting with `-` or containing shell metacharacters are rejected, and a password in an `ssh://` URL is refused.
+- **ProxyJump**: comma-separated hops, each resolved like a destination; every hop's host key is checked. A hop with its own `ProxyJump` is refused (list all hops in one line instead).
+- **Auth**: `ssh-agent` (`IdentityAgent` or `SSH_AUTH_SOCK`) first, then unencrypted identity files (`IdentityFile`, or `id_ed25519`, `id_ecdsa`, `id_rsa`). **Encrypted keys are skipped** with a note telling the user to `ssh-add` them: StackDoctor never prompts for, reads or stores passphrases or passwords, which also keeps non-interactive use (CI, MCP) predictable. This replaces the earlier "passphrase prompt via TTY" plan.
+- **Host keys** (`x/crypto/ssh/knownhosts`, files from `UserKnownHostsFile` or `~/.ssh/known_hosts{,2}`):
+  - unknown host → refused with key type and SHA256 fingerprint; `--accept-new-host` records it (like `StrictHostKeyChecking=accept-new`), writing only to the local known_hosts;
+  - changed key → always refused, with the known_hosts line it contradicts, even with `--accept-new-host`;
+  - the client prefers the key algorithms already recorded for the host, so a host known by its RSA key is not reported as "changed" when it also offers ed25519.
+- One SSH connection per target, multiplexed channels; the Docker client allows at most 4 concurrent connections (channels) per target.
 
 ### Remote Docker access
 
-1. **Preferred:** forward the remote unix socket (`/var/run/docker.sock`, or `DOCKER_HOST` read from the target) over the SSH connection and point the official Go Docker client at that `Dialer`. Structured API, no CLI parsing.
-2. **Fallback:** run allowlisted `docker ... --format '{{json .}}'` commands over SSH when stream-local forwarding is disabled (`AllowStreamLocalForwarding no`).
-3. Permission denied on the socket → `CapabilityGap{Reason: "user not in docker group"}`, continue with Linux provider.
+1. **Preferred:** forward the remote socket `/var/run/docker.sock` over the SSH connection (`direct-streamlocal@openssh.com`) and point StackDoctor's GET-only Docker client at it.
+2. **Fallback:** if the server refuses forwarding (`AllowStreamLocalForwarding no`) or the socket is not there (rootless Docker, custom `DOCKER_HOST` on the target), run the allowlisted `docker system dial-stdio` and speak the same API over its stdin/stdout. This is how the Docker CLI itself reaches `ssh://` hosts; it honours the target's own Docker context and keeps one code path (structured API, no CLI output parsing). It replaces the earlier plan of parsing `docker … --format '{{json .}}'` output (ADR-006).
+3. Permission denied on the socket → a connect error telling the user to add the SSH user to the `docker` group; other providers (Linux, M1.x+) continue.
+
+The report records the path in `docker_engine.via`, e.g. `ssh deploy@10.0.0.5:22 (socket forwarding)`.
 
 ### Command allowlist
 
@@ -177,6 +185,7 @@ Remote commands are defined in one place (`internal/connection/commands.go`) as 
 
 | CommandID | argv |
 |---|---|
+| `docker.dial-stdio` | `docker system dial-stdio` (implemented: Docker fallback over SSH) |
 | `proc.meminfo` | `cat /proc/meminfo` |
 | `df` | `df -PkT` |
 | `df.inodes` | `df -Pi` |
@@ -440,7 +449,8 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport.
 
 ## 11. Configuration
 
-- User config: `$XDG_CONFIG_HOME/stackdoctor/config.yaml` (targets added via CLI).
+- User config: `$XDG_CONFIG_HOME/stackdoctor/config.yaml`, default `~/.config/stackdoctor/config.yaml` on every OS (targets added with `stackdoctor target add`; `internal/config`). Written atomically with mode 0600; holds no secrets.
+- Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. Without `-t`, a Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically.
 - Workspace config: `stackdoctor.yaml` discovered by walking up from CWD (like `.git`), or `--config`.
 - Precedence: flags > env (`STACKDOCTOR_*`) > workspace file > user config > defaults.
 - Schema documented in `docs/config.md` and validated with clear errors (line numbers).
@@ -454,7 +464,7 @@ stackdoctor/
 │   ├── cli/                  # cobra commands → engine
 │   ├── engine/               # orchestration facade
 │   ├── model/                # core types, JSON schema
-│   ├── connection/           # local, ssh, dockerctx, command allowlist
+│   ├── connection/           # local, ssh, dockerctx, command allowlist (sshtest/: in-process SSH server for tests)
 │   ├── discovery/            # provider registry, type classification
 │   ├── providers/
 │   │   ├── docker/
@@ -466,7 +476,7 @@ stackdoctor/
 │   ├── diagnostics/          # rule loader, matcher, correlation, recommendation
 │   ├── snapshot/
 │   ├── security/             # redaction, keyring
-│   ├── config/
+│   ├── config/               # user config file (saved targets)
 │   ├── report/               # text / json / markdown renderers
 │   ├── tui/
 │   └── mcp/
@@ -527,7 +537,7 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | 003 | Deterministic rule engine; AI only via MCP | Accepted |
 | 004 | Providers compiled in until v0.4 | Accepted |
 | 005 | Diagnostics are pure functions over observations | Accepted |
-| 006 | Remote Docker via SSH socket forwarding, CLI fallback | Proposed |
+| 006 | Remote Docker via SSH socket forwarding, `docker system dial-stdio` fallback (same API client either way; no CLI output parsing) | Accepted |
 | 007 | Read-only; no mutating actions in MVP | Accepted |
 | 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. | Accepted |
 
