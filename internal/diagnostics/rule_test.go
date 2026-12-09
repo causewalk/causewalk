@@ -53,6 +53,7 @@ func TestParseRuleErrors(t *testing.T) {
 		{"bad status", replace(`- logs: { contains_any: ["boom"] }`, `- state: { status: crashed }`), "unknown container status"},
 		{"bad comparison", replace(`- logs: { contains_any: ["boom"] }`, `- state: { restart_count: { atleast: 3 } }`), "atleast"},
 		{"empty comparison", replace(`- logs: { contains_any: ["boom"] }`, `- state: { restart_count: {} }`), "at least one of eq"},
+		{"empty probe_output", replace(`- logs: { contains_any: ["boom"] }`, `- state: { probe_output: {} }`), "state.probe_output: needs contains_any or regex"},
 		{"event not collected", replace(`- logs: { contains_any: ["boom"] }`, `- events: { action: exec_start }`), "not a collected lifecycle event"},
 		{"no recommendation", strings.Replace(validRule, "recommendation:\n  - Fix it.\n", "", 1), "recommendation"},
 		{"http reference", validRule + "references: [\"http://example.com\"]\n", "https"},
@@ -279,5 +280,44 @@ func TestDetectorsAndOrdering(t *testing.T) {
 	}})
 	if len(fs) != 2 || fs[0].RuleID != "test.thing-broken" || fs[1].RuleID != "test.detector" {
 		t.Errorf("want error finding before info detector finding: %+v", fs)
+	}
+}
+
+func TestHealthEvidenceAndPlaceholder(t *testing.T) {
+	t.Parallel()
+	r := mustRule(t, `
+id: test.unhealthy
+version: 1
+name: Unhealthy
+severity: error
+confidence: high
+match:
+  all: [ { state: { health: unhealthy } } ]
+recommendation:
+  - text: Read the probe output of <container>.
+    command: docker inspect --format '{{json .State.Health}}' <container>
+`)
+	eng, _ := New([]*Rule{r})
+	a := svc("secsis-mongo", "mongodb")
+	in := Input{Services: []model.Service{a}, Observations: []model.Observation{
+		observation(t, a, model.ObsContainerState, model.ContainerState{
+			Status: "running", Running: true, Health: "unhealthy", FailingStreak: 12,
+			LastProbeOutput: "MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017\n   at Timeout._onTimeout",
+		}),
+	}}
+	fs := eng.Diagnose(in)
+	if len(fs) != 1 {
+		t.Fatalf("findings = %+v", fs)
+	}
+	wantEv := "container health unhealthy (12 failed checks in a row); last probe output: MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017 at Timeout._onTimeout"
+	if fs[0].Evidence[0].Text != wantEv {
+		t.Errorf("evidence = %q", fs[0].Evidence[0].Text)
+	}
+	step := fs[0].Recommendation[0]
+	if step.Text != "Read the probe output of secsis-mongo." || step.Command != "docker inspect --format '{{json .State.Health}}' secsis-mongo" {
+		t.Errorf("step = %+v", step)
+	}
+	if r.Recommendation[0].Command != "docker inspect --format '{{json .State.Health}}' <container>" {
+		t.Error("the rule itself must not be modified")
 	}
 }

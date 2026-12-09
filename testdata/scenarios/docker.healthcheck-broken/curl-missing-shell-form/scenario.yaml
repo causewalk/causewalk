@@ -1,0 +1,14 @@
+description: CMD-SHELL probe calling curl in a slim Debian image without curl (dash output format), still within the start period.
+source: 'dash error format "/bin/sh: 1: <cmd>: not found".'
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    state:
+      status: running
+      running: true
+      health: starting
+      failing_streak: 2
+      last_probe_output: "/bin/sh: 1: curl: not found"
+expect:
+  - { service: api, severity: error, confidence: high }

@@ -57,17 +57,22 @@ type Condition struct {
 	line int
 }
 
-// LogsCond matches log lines of the service.
-type LogsCond struct {
+// TextMatch matches a line of text: any contains_any substring or any regex.
+type TextMatch struct {
 	ContainsAny []string   `yaml:"contains_any"`
 	Regex       StringList `yaml:"regex"`
 	IgnoreCase  bool       `yaml:"ignore_case"`
+
+	regexps []*regexp.Regexp
+}
+
+// LogsCond matches log lines of the service.
+type LogsCond struct {
+	TextMatch `yaml:",inline"`
 	// Within limits lines to this long before collection (default: the whole window).
 	Within model.Duration `yaml:"within"`
 	// Stream restricts to stdout or stderr.
 	Stream string `yaml:"stream"`
-
-	regexps []*regexp.Regexp
 }
 
 // StateCond matches the container state.
@@ -78,6 +83,8 @@ type StateCond struct {
 	RestartCount *IntCmp    `yaml:"restart_count"`
 	OOMKilled    *bool      `yaml:"oom_killed"`
 	Running      *bool      `yaml:"running"`
+	// ProbeOutput matches the output of the latest health probe.
+	ProbeOutput *TextMatch `yaml:"probe_output"`
 }
 
 // EventsCond matches lifecycle events inside their real coverage window.
@@ -345,28 +352,56 @@ func (c *Condition) validate() error {
 	}
 }
 
-func (l *LogsCond) validate() error {
-	if len(l.ContainsAny) == 0 && len(l.Regex) == 0 {
-		return errors.New("logs: needs contains_any or regex")
+func (t *TextMatch) validate(field string) error {
+	if len(t.ContainsAny) == 0 && len(t.Regex) == 0 {
+		return fmt.Errorf("%s: needs contains_any or regex", field)
 	}
-	for _, s := range l.ContainsAny {
+	for _, s := range t.ContainsAny {
 		if strings.TrimSpace(s) == "" {
-			return errors.New("logs.contains_any: empty string would match every line")
+			return fmt.Errorf("%s.contains_any: empty string would match every line", field)
 		}
 	}
-	l.regexps = nil
-	for _, expr := range l.Regex {
-		if l.IgnoreCase && !strings.HasPrefix(expr, "(?i)") {
+	t.regexps = nil
+	for _, expr := range t.Regex {
+		if t.IgnoreCase && !strings.HasPrefix(expr, "(?i)") {
 			expr = "(?i)" + expr
 		}
 		re, err := regexp.Compile(expr)
 		if err != nil {
-			return fmt.Errorf("logs.regex %q: %w", expr, err)
+			return fmt.Errorf("%s.regex %q: %w", field, expr, err)
 		}
 		if re.MatchString("") {
-			return fmt.Errorf("logs.regex %q matches the empty string, i.e. every line", expr)
+			return fmt.Errorf("%s.regex %q matches the empty string, i.e. every line", field, expr)
 		}
-		l.regexps = append(l.regexps, re)
+		t.regexps = append(t.regexps, re)
+	}
+	return nil
+}
+
+func (t *TextMatch) matches(text string) bool {
+	hay := text
+	if t.IgnoreCase {
+		hay = strings.ToLower(text)
+	}
+	for _, s := range t.ContainsAny {
+		if t.IgnoreCase {
+			s = strings.ToLower(s)
+		}
+		if strings.Contains(hay, s) {
+			return true
+		}
+	}
+	for _, re := range t.regexps {
+		if re.MatchString(text) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *LogsCond) validate() error {
+	if err := l.TextMatch.validate("logs"); err != nil {
+		return err
 	}
 	if l.Within.Std() < 0 || (l.Within.Std() > 0 && l.Within.Std() < time.Second) {
 		return errors.New("logs.within: must be at least 1s")
@@ -378,8 +413,13 @@ func (l *LogsCond) validate() error {
 }
 
 func (s *StateCond) validate() error {
-	if len(s.Status) == 0 && len(s.Health) == 0 && s.ExitCode == nil && s.RestartCount == nil && s.OOMKilled == nil && s.Running == nil {
-		return errors.New("state: needs at least one of status, health, exit_code, restart_count, oom_killed, running")
+	if len(s.Status) == 0 && len(s.Health) == 0 && s.ExitCode == nil && s.RestartCount == nil && s.OOMKilled == nil && s.Running == nil && s.ProbeOutput == nil {
+		return errors.New("state: needs at least one of status, health, exit_code, restart_count, oom_killed, running, probe_output")
+	}
+	if s.ProbeOutput != nil {
+		if err := s.ProbeOutput.validate("state.probe_output"); err != nil {
+			return err
+		}
 	}
 	for _, v := range s.Status {
 		if !containerStatuses[v] {

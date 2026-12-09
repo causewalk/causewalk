@@ -1,0 +1,13 @@
+description: The probe runs fine and reports that the service is down; that is docker.unhealthy, not a broken probe.
+source: curl error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state:
+      status: running
+      running: true
+      health: unhealthy
+      failing_streak: 5
+      last_probe_output: "curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn't connect to server"
+expect: []

@@ -1,0 +1,14 @@
+description: MongoDB 6+ image with an old healthcheck that still calls the removed `mongo` shell (seen on a real server, 67755 failed checks).
+source: Real `docker inspect` State.Health output, Docker 29.5, mongo:7 image.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: mongo
+    type: mongodb
+    state:
+      status: running
+      running: true
+      health: unhealthy
+      failing_streak: 67755
+      last_probe_output: 'OCI runtime exec failed: exec failed: unable to start container process: exec: "mongo": executable file not found in $PATH: unknown'
+expect:
+  - { service: mongo, severity: error, confidence: high }

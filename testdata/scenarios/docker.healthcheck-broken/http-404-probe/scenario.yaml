@@ -1,0 +1,13 @@
+description: A probe hitting a wrong URL gets "Not Found" from the server; the probe program itself runs.
+source: wget (busybox) error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: web
+    type: nginx
+    state:
+      status: running
+      running: true
+      health: unhealthy
+      failing_streak: 9
+      last_probe_output: "wget: server returned error: HTTP/1.1 404 Not Found"
+expect: []

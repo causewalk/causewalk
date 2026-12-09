@@ -182,9 +182,26 @@ func (r *Rule) evaluate(svc model.Service, snap *Snapshot) (model.Finding, bool)
 		Role:           r.Role,
 		Services:       []model.ServiceID{svc.ID},
 		Evidence:       evidence,
-		Recommendation: r.Recommendation,
-		Verification:   r.Verification,
+		Recommendation: fillSteps(r.Recommendation, svc),
+		Verification:   fillSteps(r.Verification, svc),
 	}, true
+}
+
+// PlaceholderContainer in a rule's step text or command is replaced with the
+// container name of the service the finding is about.
+const PlaceholderContainer = "<container>"
+
+func fillSteps(steps []model.Step, svc model.Service) []model.Step {
+	if svc.Kind != model.KindContainer || svc.Name == "" {
+		return steps
+	}
+	out := make([]model.Step, len(steps))
+	for i, st := range steps {
+		st.Text = strings.ReplaceAll(st.Text, PlaceholderContainer, svc.Name)
+		st.Command = strings.ReplaceAll(st.Command, PlaceholderContainer, svc.Name)
+		out[i] = st
+	}
+	return out
 }
 
 func lower(c model.Confidence) model.Confidence {
@@ -247,27 +264,6 @@ func (l *LogsCond) eval(id model.ServiceID, o Observed[model.ContainerLogs]) ([]
 	return ev, true
 }
 
-func (l *LogsCond) matches(text string) bool {
-	hay := text
-	if l.IgnoreCase {
-		hay = strings.ToLower(text)
-	}
-	for _, s := range l.ContainsAny {
-		if l.IgnoreCase {
-			s = strings.ToLower(s)
-		}
-		if strings.Contains(hay, s) {
-			return true
-		}
-	}
-	for _, re := range l.regexps {
-		if re.MatchString(text) {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *StateCond) eval(id model.ServiceID, o Observed[model.ContainerState]) ([]model.Evidence, bool) {
 	st := o.Data
 	var facts []string
@@ -280,7 +276,7 @@ func (s *StateCond) eval(id model.ServiceID, o Observed[model.ContainerState]) (
 	if len(s.Status) > 0 && !check(slices.Contains(s.Status, st.Status), "status "+st.Status) {
 		return nil, false
 	}
-	if len(s.Health) > 0 && !check(st.Running && slices.Contains(s.Health, st.Health), "health "+st.Health) {
+	if len(s.Health) > 0 && !check(st.Running && slices.Contains(s.Health, st.Health), healthFact(st, s.ProbeOutput == nil)) {
 		return nil, false
 	}
 	if s.ExitCode != nil && !check(s.ExitCode.Holds(st.ExitCode), fmt.Sprintf("exit code %d", st.ExitCode)) {
@@ -295,7 +291,36 @@ func (s *StateCond) eval(id model.ServiceID, o Observed[model.ContainerState]) (
 	if s.Running != nil && !check(st.Running == *s.Running, fmt.Sprintf("running %t", st.Running)) {
 		return nil, false
 	}
+	if s.ProbeOutput != nil && !check(st.LastProbeOutput != "" && s.ProbeOutput.matches(st.LastProbeOutput), "last probe output: "+probeText(st.LastProbeOutput)) {
+		return nil, false
+	}
 	return []model.Evidence{{Service: id, Source: "state", At: o.At, Text: "container " + strings.Join(facts, ", ")}}, true
+}
+
+// maxProbeText bounds the probe output quoted in evidence.
+const maxProbeText = 300
+
+// healthFact describes the health state with what Docker recorded about the
+// probe: how many checks failed in a row and (unless a probe_output condition
+// quotes it anyway) what the last one printed.
+func healthFact(st model.ContainerState, withOutput bool) string {
+	fact := "health " + st.Health
+	if st.FailingStreak > 0 {
+		fact += fmt.Sprintf(" (%d failed checks in a row)", st.FailingStreak)
+	}
+	if out := probeText(st.LastProbeOutput); withOutput && out != "" && st.Health != "healthy" {
+		fact += "; last probe output: " + out
+	}
+	return fact
+}
+
+// probeText puts probe output on one line and bounds it.
+func probeText(s string) string {
+	out := strings.Join(strings.Fields(s), " ")
+	if r := []rune(out); len(r) > maxProbeText {
+		out = string(r[:maxProbeText-1]) + "…"
+	}
+	return out
 }
 
 func (e *EventsCond) eval(id model.ServiceID, o Observed[model.ContainerEvents]) ([]model.Evidence, bool) {

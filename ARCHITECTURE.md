@@ -341,12 +341,12 @@ Supported matchers (v0.1):
 | Condition | Fields |
 |---|---|
 | `logs` | `contains_any`, `regex` (RE2, string or list), `ignore_case`, `within` (duration before collection), `stream` (`stdout`/`stderr`) |
-| `state` | `status`, `health` (only while running: Docker keeps stale health after a stop), `exit_code`, `restart_count`, `oom_killed`, `running` |
+| `state` | `status`, `health` (only while running: Docker keeps stale health after a stop), `exit_code`, `restart_count`, `oom_killed`, `running`, `probe_output` (latest health probe output; same `contains_any`/`regex`/`ignore_case` as `logs`) |
 | `events` | `action` (collected lifecycle events only), `min_count`, `exit_code`, `health` — evaluated inside the observation's real coverage; partial history is stated in the evidence |
 
 Integer fields take a number (= eq) or `{eq, ne, gt, gte, lt, lte}`. Each condition has exactly one of `logs`/`state`/`events`.
 
-Match semantics: `service_type` restricts by service type; every `all` condition must hold; without `all`, at least one `any` condition must hold; with `all`, `any` is corroboration — if none holds the finding is still raised with confidence lowered one level. Missing observations make a condition false, never true. Recommendation/verification steps are a string or `{text, command}`.
+Match semantics: `service_type` restricts by service type; every `all` condition must hold; without `all`, at least one `any` condition must hold; with `all`, `any` is corroboration — if none holds the finding is still raised with confidence lowered one level. Missing observations make a condition false, never true. Recommendation/verification steps are a string or `{text, command}`; `<container>` in either is replaced with the container name of the service the finding is about. A `state.health` match quotes the failing streak and the last probe output as evidence.
 
 Anything beyond this → Go `Detector` (`ID()`, `Name()`, `Detect(*Snapshot) []model.Finding`, pure). The rule schema is versioned and validated at load time and in CI (`make rules`).
 

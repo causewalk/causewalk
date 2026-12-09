@@ -1,0 +1,39 @@
+id: docker.healthcheck-broken
+version: 1
+name: Health check command is broken
+description: >
+  The health probe itself cannot run: its program is missing from the image
+  (often after an image upgrade, e.g. MongoDB 6+ no longer ships the `mongo`
+  shell, slim images drop curl/wget) or cannot be executed. The service may be
+  working fine, but it is reported unhealthy, its real health is unknown, and
+  Compose services that wait for `service_healthy` never start.
+severity: error
+confidence: high
+role: cause
+tags: [docker, healthcheck, configuration]
+
+match:
+  all:
+    - state:
+        running: true
+        health: [starting, unhealthy]
+        probe_output:
+          regex:
+            # exec form: CMD ["mongo", ...] with mongo missing from the image
+            - 'executable file not found in \$PATH'
+            # exec form: no shell / no such binary / not executable
+            - 'exec: "[^"]+": (stat [^:]+: )?(no such file or directory|permission denied)'
+            # shell form (CMD-SHELL) under dash, busybox ash and bash
+            - '^(/bin/)?(sh|bash|ash)(: line [0-9]+)?(: [0-9]+)?: [^ :]+: (command )?not found'
+
+recommendation:
+  - text: Check which command the probe runs.
+    command: docker inspect --format '{{json .Config.Healthcheck.Test}}' <container>
+  - Check that the program exists in the current image (for MongoDB 6+ use mongosh instead of mongo; for slim images use a tool the image ships or a small static probe).
+  - Change the healthcheck in the Compose file or Dockerfile and recreate the container; the service itself does not need a restart for this.
+verification:
+  - Health status becomes healthy within the probe's start period.
+  - Services that wait for this one (depends_on condition service_healthy) start.
+references:
+  - https://docs.docker.com/reference/dockerfile/#healthcheck
+  - https://www.mongodb.com/docs/mongodb-shell/

@@ -1,0 +1,20 @@
+description: >
+  The real-server case: MongoDB is reported unhealthy only because its probe
+  cannot run. The broken probe is the root cause; "health check failing" is
+  explained by it rather than reported as its own root cause.
+source: Real `docker inspect` output, Docker 29.5, mongo:7.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: secsis-mongo
+    type: mongodb
+    project: secsis
+    compose_service: mongo
+    state:
+      status: running
+      running: true
+      health: unhealthy
+      failing_streak: 67755
+      restart_count: 4
+      last_probe_output: 'OCI runtime exec failed: exec failed: unable to start container process: exec: "mongo": executable file not found in $PATH: unknown'
+root_causes:
+  - { rule: docker.healthcheck-broken, service: secsis-mongo, impacts: [] }

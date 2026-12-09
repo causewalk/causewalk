@@ -1,0 +1,14 @@
+description: CMD-SHELL probe on a distroless image that has no /bin/sh at all.
+source: runc exec error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: gateway
+    type: go
+    state:
+      status: running
+      running: true
+      health: unhealthy
+      failing_streak: 40
+      last_probe_output: 'OCI runtime exec failed: exec failed: unable to start container process: exec: "/bin/sh": stat /bin/sh: no such file or directory: unknown'
+expect:
+  - { service: gateway, severity: error, confidence: high }

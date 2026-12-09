@@ -1,0 +1,13 @@
+description: A stopped container keeps its last probe output; nothing to report while it is not running.
+source: Seen on a real server (stale health on exited containers).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: old-mongo
+    type: mongodb
+    state:
+      status: exited
+      running: false
+      exit_code: 0
+      health: unhealthy
+      last_probe_output: 'OCI runtime exec failed: exec failed: unable to start container process: exec: "mongo": executable file not found in $PATH: unknown'
+expect: []

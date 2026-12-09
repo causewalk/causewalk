@@ -50,6 +50,7 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
 - [x] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
   *Done 2026-12-09:* `testdata/scenarios/correlation/redis-aof-chain` and the CLI test report `redis.aof-corruption` as the only root cause with impact `redis → backend → nginx`. `stackdoctor diagnose` (text/json, `--min-severity`, `--fail-on`) ships with it. Rules so far: `redis.aof-corruption`, `docker.restart-loop`, `docker.unhealthy`, `app.connection-refused` (4/15 of M1.7).
+  *Real server 2026-12-09:* `diagnose` found a MongoDB container unhealthy for 67755 checks because its probe still calls the `mongo` shell removed in MongoDB 6; added `docker.healthcheck-broken` and the `state.probe_output` matcher (not in the original M1.7 list).
 - [ ] **M1.7 Built-in rules (10–15)** — initial set:
 
   | Rule ID | Detects |
