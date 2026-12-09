@@ -1,0 +1,80 @@
+# Output and exit codes
+
+StackDoctor's commands print text for people (`-o text`, the default) or JSON for scripts, CI and agents (`-o json`). Both come from the same report, and both contain only redacted data.
+
+## Text output
+
+- **Colour** follows `--color auto|always|never` (default `auto`):
+  - `auto` colours only when stdout is a terminal. Pipes, files and CI logs get plain text.
+  - `NO_COLOR` (any value, see [no-color.org](https://no-color.org)) and `TERM=dumb` turn colour off in `auto` mode.
+  - `FORCE_COLOR` or `CLICOLOR_FORCE` turn it on in `auto` mode, e.g. for CI systems that render ANSI.
+  - `-o json` never contains colour codes.
+- Without colour nothing is lost: severities are spelled out (`CRITICAL`, `ERROR`…) and markers are plain characters (`✓`, `✗`, `!`, `→`).
+- Text output is for reading, not parsing. Its layout may change in any release; use `-o json` in scripts.
+
+### `diagnose` sections
+
+1. **Target errors** (`✗`): a target or stage that failed completely.
+2. **Likely root cause(s)**: ranked by severity, confidence and number of affected services. Each one shows the service, the impact chain (`redis → backend → nginx`), the evidence (log lines, state, events, dependency facts, with age), suggested steps to run manually, and how to verify the fix.
+3. **Explained by other findings**: symptoms linked to a cause, each with a `why:` line that explains the link (dependency edge, its source and confidence, timing).
+4. **Problems with no visible cause**: findings nothing explains, including symptoms whose cause StackDoctor cannot see.
+5. **Summary** and the reminder that findings are candidates.
+6. **Not checked**: what StackDoctor could not look at (capability gaps), merged when identical, e.g. `! prod/docker container.logs: permission denied (×40)`. A missing finding means nothing for something that was not checked.
+
+`--min-severity` hides findings below a severity in text output (they are counted in the summary; JSON always has all of them).
+
+## JSON output
+
+`-o json` prints one report object. Its schema is [docs/schema/report.schema.json](schema/report.schema.json) (JSON Schema 2020-12). The schema is generated from the Go types in `internal/model`, and a test fails if it drifts from the code.
+
+| Field | Content |
+|---|---|
+| `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
+| `stackdoctor_version`, `generated_at`, `targets` | Run metadata. |
+| `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. |
+| `edges` | Dependencies (`from` depends on `to`) with source and confidence (`diagnose` only). |
+| `observations` | Collected data; `kind` names the payload type of `data` (see below). |
+| `findings` | Detected problems (`diagnose` only). Sorted most severe first. |
+| `gaps` | Capability gaps: what could not be checked and why. |
+| `errors` | Targets or stages that failed. |
+
+Observation kinds:
+
+| `kind` | `data` |
+|---|---|
+| `docker.engine` | Docker daemon: host, context, version, API version, platform. |
+| `container.state` | State, exit code, restart count/policy, OOM flag, health with failing streak and last probe output, ports, start error. |
+| `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |
+| `container.events` | Lifecycle events. `since` is the real coverage start; dockerd keeps only its last 256 events, so on busy hosts this is minutes, not the whole window. |
+
+Findings:
+
+- `id` is deterministic (`f_` + hash of rule and services), so the same problem keeps its ID across runs.
+- `role` is `cause`, `symptom` or `either`.
+- `root_cause` is set by correlation.
+- `caused_by` and `impacts` are lists of finding IDs. `link_reasons` explains each `caused_by` link.
+- `evidence[].source` is `logs`, `state`, `events` or `graph`. Only `logs` and `events` times say when something happened; other evidence is stamped with the collection time.
+- `recommendation` and `verification` are steps with optional `command`s. StackDoctor never runs them.
+
+### Compatibility
+
+- **Adding** a field or an observation kind is not breaking. Ignore what you do not know.
+- **Renaming, removing or changing the meaning** of a field bumps `schema_version` and is listed in the changelog.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success. For `diagnose`: no finding at or above `--fail-on`. |
+| `1` | `diagnose` found at least one finding at or above `--fail-on` (default `critical`). |
+| `2` | Usage or configuration error: unknown flag or value, invalid rule file (`rules validate`). |
+| `3` | Could not connect to any target, so nothing was checked. |
+| `4` | Internal error (a bug; please report it). |
+
+Partial failure is not an error: if one of several targets is unreachable, the others are still checked, the failure is listed under `errors`, and the exit code reflects the findings.
+
+Example for CI:
+
+```bash
+stackdoctor diagnose --fail-on error -o json > report.json
+```

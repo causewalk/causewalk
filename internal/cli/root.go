@@ -40,7 +40,9 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 		Long: "Stop guessing. Start diagnosing.\n\n" +
 			"StackDoctor discovers your infrastructure, understands how services depend on\n" +
 			"each other and finds the root cause when something breaks.\n\n" +
-			"It is local-first, agentless and read-only.",
+			"It is local-first, agentless and read-only.\n\n" +
+			"Exit codes: 0 ok · 1 findings at or above --fail-on (diagnose) · 2 usage error ·\n" +
+			"3 could not connect to any target · 4 internal error. See docs/output.md.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,

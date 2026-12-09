@@ -31,10 +31,13 @@ type Finding struct {
 	Recommendation []Step      `json:"recommendation,omitempty"`
 	Verification   []Step      `json:"verification,omitempty"`
 
-	// Set by correlation.
-	RootCause bool     `json:"root_cause"`
-	CausedBy  []string `json:"caused_by,omitempty"`
-	Impacts   []string `json:"impacts,omitempty"`
+	// RootCause is set by correlation: nothing explains this finding and its role
+	// is not "symptom". Still a candidate, not a certainty.
+	RootCause bool `json:"root_cause"`
+	// CausedBy lists IDs of findings that likely explain this one.
+	CausedBy []string `json:"caused_by,omitempty"`
+	// Impacts lists IDs of findings this one likely explains.
+	Impacts []string `json:"impacts,omitempty"`
 	// LinkReasons explains each correlation link in plain language.
 	LinkReasons []string `json:"link_reasons,omitempty"`
 }

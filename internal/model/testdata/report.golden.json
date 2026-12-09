@@ -60,9 +60,14 @@
       "kind": "container.state",
       "at": "2026-12-09T09:30:00Z",
       "data": {
+        "container_id": "3f1c2a9d4b7e",
+        "status": "restarting",
+        "running": false,
+        "restarting": true,
+        "oom_killed": false,
         "exit_code": 1,
         "restart_count": 14,
-        "status": "restarting"
+        "restart_policy": "always"
       }
     }
   ],

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -28,12 +29,14 @@ type deps struct {
 	now     func() time.Time
 	dockerE func() (connection.DockerEnv, error)
 	engine  func(providers []discovery.Provider) (*engine.Engine, error)
+	getenv  func(string) string
 }
 
 func defaultDeps() deps {
 	return deps{
 		now:     time.Now,
 		dockerE: connection.OSDockerEnv,
+		getenv:  os.Getenv,
 		engine: func(p []discovery.Provider) (*engine.Engine, error) {
 			diag, err := builtinDiagnostics()
 			if err != nil {
@@ -46,6 +49,7 @@ func defaultDeps() deps {
 
 // collectFlags are shared by commands that scan a target (scan, diagnose).
 type collectFlags struct {
+	color      string
 	output     string
 	contextArg string
 	since      time.Duration
@@ -54,6 +58,7 @@ type collectFlags struct {
 
 func (f *collectFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&f.output, "output", "o", "text", "output format: text or json")
+	cmd.Flags().StringVar(&f.color, "color", colorAuto, "colour in text output: auto (only on a terminal), always or never; NO_COLOR is honoured")
 	cmd.Flags().StringVar(&f.contextArg, "context", "", "Docker context to use instead of the active one")
 	cmd.Flags().DurationVar(&f.since, "since", engine.DefaultWindow, "how far back to collect logs and events")
 	cmd.Flags().IntVar(&f.logLines, "log-lines", engine.DefaultLogTail, "max log lines per container (0 disables logs)")
@@ -62,6 +67,9 @@ func (f *collectFlags) register(cmd *cobra.Command) {
 func (f *collectFlags) validate() error {
 	if f.output != "text" && f.output != "json" {
 		return usageError{fmt.Errorf("invalid --output %q (want text or json)", f.output)}
+	}
+	if f.color != colorAuto && f.color != colorAlways && f.color != colorNever {
+		return usageError{fmt.Errorf("invalid --color %q (want auto, always or never)", f.color)}
 	}
 	if f.since <= 0 || f.since > 7*24*time.Hour {
 		return usageError{fmt.Errorf("invalid --since %s (want between 1s and 168h)", f.since)}
@@ -126,7 +134,11 @@ func newScanCmd(d deps) *cobra.Command {
 			if f.output == "json" {
 				err = report.JSON(out, r)
 			} else {
-				err = report.ScanText(out, r, d.now())
+				style, serr := styleFor(f.color, out, d.getenv)
+				if serr != nil {
+					return serr
+				}
+				err = report.ScanText(out, r, report.TextOptions{Now: d.now(), Style: style})
 			}
 			if err != nil {
 				return err

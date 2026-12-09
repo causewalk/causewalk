@@ -19,8 +19,10 @@ func exampleReport(t *testing.T) Report {
 	redis := MustServiceID("prod-app", KindContainer, "kfks-redis-1")
 	backend := MustServiceID("prod-app", KindContainer, "kfks-backend-1")
 
-	obs, err := NewObservation("prod-app", "docker", "container.state", redis, base,
-		map[string]any{"status": "restarting", "restart_count": 14, "exit_code": 1})
+	obs, err := NewObservation("prod-app", "docker", ObsContainerState, redis, base, ContainerState{
+		ContainerID: "3f1c2a9d4b7e", Status: "restarting", Restarting: true, ExitCode: 1,
+		RestartCount: 14, RestartPolicy: "always",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

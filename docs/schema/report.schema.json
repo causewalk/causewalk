@@ -1,0 +1,747 @@
+{
+  "$defs": {
+    "CapabilityGap": {
+      "description": "CapabilityGap records something StackDoctor could not check, and why. It is not an error: partial visibility is normal.",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reason": {
+          "description": "Reason is actionable, e.g. \"user deploy is not in the docker group\".",
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "provider",
+        "check",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Confidence": {
+      "description": "Confidence expresses how sure StackDoctor is about a finding or an edge.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "ContainerEvent": {
+      "description": "ContainerEvent is one Docker container event.",
+      "properties": {
+        "action": {
+          "description": "Action is start | restart | die | oom | kill | stop | health_status.",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "exit_code": {
+          "description": "ExitCode is set for \"die\" events.",
+          "type": "integer"
+        },
+        "health": {
+          "description": "Health is set for \"health_status\" events (healthy | unhealthy | starting).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "action"
+      ],
+      "type": "object"
+    },
+    "ContainerEvents": {
+      "description": "ContainerEvents are lifecycle events of a container inside a time window. Since is when coverage actually starts. Docker only keeps its most recent 256 events for replay, so on busy hosts (healthchecks emit exec_* events constantly) Since can be much later than the requested window. Absence of an event before Since means nothing. For history, use ContainerState (restart count, timestamps).",
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ContainerEvent"
+          },
+          "type": "array"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Truncated is true when the requested window is not fully covered or more events happened than were kept.",
+          "type": "boolean"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "since",
+        "until",
+        "events"
+      ],
+      "type": "object"
+    },
+    "ContainerLogs": {
+      "description": "ContainerLogs are the most recent log lines of a container inside a time window.",
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/LogLine"
+          },
+          "type": "array"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "tail": {
+          "description": "Tail is the maximum number of lines requested.",
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "Truncated is true when the window held more lines than Tail, or lines were cut.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "since",
+        "tail",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "ContainerState": {
+      "description": "ContainerState is the runtime state of a container.",
+      "properties": {
+        "container_id": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "failing_streak": {
+          "type": "integer"
+        },
+        "finished_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "health": {
+          "description": "Health is \"\" when the container has no health check, else starting | healthy | unhealthy.",
+          "type": "string"
+        },
+        "last_probe_output": {
+          "description": "LastProbeOutput is the (truncated) output of the latest health probe.",
+          "type": "string"
+        },
+        "oom_killed": {
+          "type": "boolean"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PortMapping"
+          },
+          "type": "array"
+        },
+        "restart_count": {
+          "type": "integer"
+        },
+        "restart_policy": {
+          "type": "string"
+        },
+        "restarting": {
+          "type": "boolean"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "status": {
+          "description": "Status is created | running | paused | restarting | removing | exited | dead.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "container_id",
+        "status",
+        "running",
+        "restarting",
+        "oom_killed",
+        "exit_code",
+        "restart_count"
+      ],
+      "type": "object"
+    },
+    "DockerEngine": {
+      "description": "DockerEngine describes the Docker daemon StackDoctor connected to.",
+      "properties": {
+        "api_version": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "source",
+        "version",
+        "api_version",
+        "os",
+        "arch"
+      ],
+      "type": "object"
+    },
+    "Edge": {
+      "description": "Edge is a directed dependency: From depends on To.",
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "evidence": {
+          "description": "Evidence explains the edge, e.g. \"REDIS_HOST=redis in backend env\".",
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/ServiceID"
+        },
+        "source": {
+          "$ref": "#/$defs/EdgeSource"
+        },
+        "to": {
+          "$ref": "#/$defs/ServiceID"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "source",
+        "confidence"
+      ],
+      "type": "object"
+    },
+    "EdgeSource": {
+      "description": "EdgeSource records where a dependency edge came from.",
+      "enum": [
+        "user",
+        "label",
+        "compose_depends_on",
+        "nginx_upstream",
+        "env_var",
+        "tcp_observed",
+        "network"
+      ],
+      "type": "string"
+    },
+    "Evidence": {
+      "description": "Evidence is one piece of data supporting a finding. Text is always redacted.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "service": {
+          "$ref": "#/$defs/ServiceID"
+        },
+        "source": {
+          "description": "Source is where the evidence came from: \"logs\", \"state\", \"events\", \"config\", \"metrics\".",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "at",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Finding": {
+      "description": "Finding is a detected problem. It is a candidate, never a certainty.",
+      "properties": {
+        "caused_by": {
+          "description": "CausedBy lists IDs of findings that likely explain this one.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "impacts": {
+          "description": "Impacts lists IDs of findings this one likely explains.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "link_reasons": {
+          "description": "LinkReasons explains each correlation link in plain language.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "recommendation": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "root_cause": {
+          "description": "RootCause is set by correlation: nothing explains this finding and its role is not \"symptom\". Still a candidate, not a certainty.",
+          "type": "boolean"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ServiceID"
+          },
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "title": {
+          "type": "string"
+        },
+        "verification": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "rule_id",
+        "title",
+        "severity",
+        "confidence",
+        "role",
+        "services",
+        "evidence",
+        "root_cause"
+      ],
+      "type": "object"
+    },
+    "LogLine": {
+      "description": "LogLine is one log line. Text is always redacted.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "stream": {
+          "description": "stdout | stderr",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "stream",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Observation": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.events"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerEvents"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.logs"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerLogs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.state"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerState"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "docker.engine"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/DockerEngine"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Observation is normalized data collected about a target or service at a point in time. Data is kept as raw JSON so that observations recorded from real systems can be replayed byte-for-byte in scenario tests and snapshots. Typed payloads are defined per Kind and decoded with Decode.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "data": {
+          "description": "Payload; its type depends on kind."
+        },
+        "kind": {
+          "description": "Payload type of data. Known kinds: container.events, container.logs, container.state, docker.engine. Ignore observations of unknown kinds.",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "service": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ServiceID"
+            }
+          ],
+          "description": "Service is empty for host-level observations."
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "provider",
+        "kind",
+        "at",
+        "data"
+      ],
+      "type": "object"
+    },
+    "PortMapping": {
+      "description": "PortMapping is a container port, optionally published on the host.",
+      "properties": {
+        "container_port": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "host_ip": {
+          "type": "string"
+        },
+        "host_port": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protocol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "container_port",
+        "protocol"
+      ],
+      "type": "object"
+    },
+    "Role": {
+      "description": "Role tells correlation whether a finding is typically a cause or a symptom.",
+      "enum": [
+        "cause",
+        "symptom",
+        "either"
+      ],
+      "type": "string"
+    },
+    "Service": {
+      "description": "Service is a discovered component: a container, systemd unit, process or endpoint.",
+      "properties": {
+        "compose_service": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/ServiceID"
+        },
+        "image": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "meta": {
+          "description": "Meta holds provider-specific details. Always redacted before output.",
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "description": "Project and ComposeService come from Docker Compose labels, when present.",
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "type": {
+          "description": "Type is the technology, e.g. \"postgres\", \"redis\", \"spring-boot\" or \"unknown\".",
+          "type": "string"
+        },
+        "type_source": {
+          "$ref": "#/$defs/TypeSource"
+        }
+      },
+      "required": [
+        "id",
+        "target",
+        "name",
+        "kind",
+        "type",
+        "type_source"
+      ],
+      "type": "object"
+    },
+    "ServiceID": {
+      "description": "ServiceID is a stable identifier: \"<target>/<kind>/<name>\", e.g. \"prod-app/container/kfks-redis-1\".",
+      "pattern": "^[^/]+/(container|systemd|process|endpoint)/.+$",
+      "type": "string"
+    },
+    "ServiceKind": {
+      "description": "ServiceKind is what a service physically is.",
+      "enum": [
+        "container",
+        "systemd",
+        "process",
+        "endpoint"
+      ],
+      "type": "string"
+    },
+    "Severity": {
+      "description": "Severity is how bad a finding is. Ordered: info < warning < error < critical.",
+      "enum": [
+        "info",
+        "warning",
+        "error",
+        "critical"
+      ],
+      "type": "string"
+    },
+    "Step": {
+      "description": "Step is a recommended or verification step. StackDoctor never executes steps.",
+      "properties": {
+        "command": {
+          "description": "Command is an optional command the user may run manually.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "TargetError": {
+      "description": "TargetError records a failure that prevented a stage on a target from running.",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "stage": {
+          "description": "Stage is \"connect\", \"discover\", \"collect\" or \"diagnose\".",
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "stage",
+        "message"
+      ],
+      "type": "object"
+    },
+    "TypeSource": {
+      "description": "TypeSource records how a service's technology type was determined.",
+      "enum": [
+        "label",
+        "user",
+        "image",
+        "heuristic",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "urn:stackdoctor:report:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Report is the envelope of every machine-readable StackDoctor output (scan, diagnose, snapshot). Sections that a command does not produce are empty.",
+  "properties": {
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/Edge"
+      },
+      "type": "array"
+    },
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/TargetError"
+      },
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "type": "array"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/CapabilityGap"
+      },
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "description": "Version of this schema. Consumers should reject versions they do not know. This document describes version 1."
+    },
+    "services": {
+      "items": {
+        "$ref": "#/$defs/Service"
+      },
+      "type": "array"
+    },
+    "stackdoctor_version": {
+      "type": "string"
+    },
+    "targets": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "workspace": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "stackdoctor_version",
+    "generated_at",
+    "targets",
+    "services"
+  ],
+  "title": "StackDoctor report",
+  "type": "object"
+}

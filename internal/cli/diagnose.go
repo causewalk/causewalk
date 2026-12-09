@@ -58,8 +58,12 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 			if f.output == "json" {
 				err = report.JSON(out, r)
 			} else {
+				style, serr := styleFor(f.color, out, d.getenv)
+				if serr != nil {
+					return serr
+				}
 				err = report.DiagnoseText(out, r, report.DiagnoseOptions{
-					Now: d.now(), MinSeverity: minSev, RulesChecked: eng.RuleCount(),
+					Now: d.now(), MinSeverity: minSev, RulesChecked: eng.RuleCount(), Style: style,
 				})
 			}
 			if err != nil {

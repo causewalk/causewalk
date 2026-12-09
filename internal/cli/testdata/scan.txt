@@ -1,0 +1,16 @@
+Target: local
+  ✓ Docker environment detected
+    Connected via: unix:///fake/docker.sock
+    Engine:        Docker 27.4.0 · Docker Engine - Community (API 1.47, linux/arm64)
+
+  Discovered 4 containers: 1 running, 1 unhealthy, 1 restarting, 1 exited
+
+  Compose project: kfks (3 containers)
+    SERVICE     TYPE         IMAGE                     STATE         HEALTH     RESTARTS  PORTS
+    backend #2  spring-boot  my-company/backend:1.5.0  running (1h)  unhealthy  0         -
+    postgres    postgres     postgres:18               running (1h)  healthy    0         5432→5432/tcp
+    redis       redis        redis:8-alpine            restarting    -          7         -
+
+  Standalone containers (1)
+    SERVICE     TYPE       IMAGE                   STATE       HEALTH  RESTARTS  PORTS
+    scratchpad  postgres?  acme/custom-postgres:1  exited (0)  -       0         -

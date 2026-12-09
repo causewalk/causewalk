@@ -6,7 +6,7 @@ An open-source infrastructure diagnostic engine for humans and AI agents.
 
 `Agentless` · `Local-first` · `Read-only` · `AI-optional` · `Extensible`
 
-> **Status: pre-alpha.** The design is written down; the code is a skeleton. Nothing below works yet except `stackdoctor version`. See [ROADMAP.md](ROADMAP.md).
+> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket). SSH targets, the TUI and MCP are not built yet. See [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -15,29 +15,37 @@ Your backend returns `503`. The real problem is a Redis container in a restart l
 It connects to your laptop or your servers (over the Docker API and SSH, nothing to install on them), discovers the services, works out how they depend on each other, and runs a deterministic rule and correlation engine that separates **cause**, **symptom** and **impact**.
 
 ```text
-$ stackdoctor diagnose -t production
+$ stackdoctor diagnose
+Likely root cause
 
-CRITICAL · Redis AOF corruption                    confidence: high
+CRITICAL · Redis AOF corruption   (confidence high)
+  Service:   kfks-redis-1 (redis) · compose kfks · target local
+  Impact:    kfks-redis-1 → kfks-backend-1 → kfks-nginx-1
+  Evidence:
+    [logs 6m ago] # Bad file format reading the append only file appendonly.aof.1.incr.aof …
+    [state] container status restarting
+    [state] container restart count 14
+  Suggested steps (run manually, in order):
+    1. Stop the automatic restarts first …
+    2. Back up the whole Redis data directory (including appendonlydir/) before any repair.
+    3. Check the AOF on the backup copy, not on the original.
+       $ redis-check-aof appendonlydir/appendonly.aof.manifest
+    4. Decide between truncating the damaged tail and restoring from an RDB snapshot …
+  Verify:
+    - Redis is running and its health check is healthy for at least 2 minutes.
 
-Evidence
-  [redis]   container state: restarting (restarts: 14)
-  [redis]   Bad file format reading the append only file
-  [backend] Redis connection failed
-  [backend] health endpoint returned 503
+Explained by other findings
+  ERROR    kfks-backend-1 · Connections to a dependency refused ← Redis AOF corruption on kfks-redis-1
+           why: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence …),
+                and kfks-redis-1 showed problems 1m earlier
+  ERROR    kfks-nginx-1 · nginx cannot reach its upstream ← … on kfks-backend-1
+  …
 
-Impact chain
-  redis → backend → 503
-
-Recommended actions
-  1. Back up the Redis data volume.
-  2. Validate AOF files and manifest.
-  3. Review recovery options.
-  4. Verify Redis and backend health.
-
-✓ Read-only diagnostic completed. No changes made.
+1 root-cause candidate, 4 related findings, 0 unexplained findings across 4 services.
+Findings are candidates based on the evidence shown; verify before acting.
 ```
 
-*(Target output, not implemented yet.)*
+Shortened from the test fixture in `internal/cli/testdata/diagnose.txt`. Output formats and exit codes: [docs/output.md](docs/output.md).
 
 ## One engine, three ways to use it
 

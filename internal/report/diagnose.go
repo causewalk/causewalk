@@ -18,12 +18,14 @@ type DiagnoseOptions struct {
 	Now          time.Time
 	MinSeverity  model.Severity // findings below are counted but not shown
 	RulesChecked int
+	Style        Style
 }
 
 // DiagnoseText writes root-cause candidates with impact chains, evidence and
 // recommendations, then the findings they explain, then unexplained ones.
 func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	p := &printer{w: w}
+	st := opt.Style
 	svcs := map[model.ServiceID]model.Service{}
 	for _, s := range r.Services {
 		svcs[s.ID] = s
@@ -34,13 +36,7 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	}
 	visible := func(f model.Finding) bool { return f.Severity.AtLeast(opt.MinSeverity) }
 
-	for _, target := range r.Targets {
-		for _, e := range r.Errors {
-			if e.Target == target {
-				p.line("✗ %s: %s failed: %s", target, e.Stage, e.Message)
-			}
-		}
-	}
+	targetErrors(p, r, st)
 
 	var roots, explained, unexplained []model.Finding
 	for _, f := range diagnostics.RankRootCauses(r.Findings) {
@@ -65,27 +61,27 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	}
 
 	if len(roots)+len(explained)+len(unexplained) == 0 {
-		p.line("✓ No problems found in %s (%s checked).", plural(len(r.Services), "service"), plural(opt.RulesChecked, "rule"))
+		p.line("%s No problems found in %s (%s checked).", st.ok(), plural(len(r.Services), "service"), plural(opt.RulesChecked, "rule"))
 		if hidden > 0 {
 			p.line("  %s below %s not shown.", plural(hidden, "finding"), opt.MinSeverity)
 		}
-		gapsText(p, r.Gaps)
+		notChecked(p, r, st)
 		return p.err
 	}
 
 	if len(roots) > 0 {
-		p.line("Likely root cause%s", map[bool]string{true: "s", false: ""}[len(roots) > 1])
+		p.line("%s", st.bold("Likely root cause"+map[bool]string{true: "s", false: ""}[len(roots) > 1]))
 		p.line("")
 		for i, f := range roots {
 			if i > 0 {
 				p.line("")
 			}
-			findingBlock(p, f, svcs, r.Findings, opt.Now, true)
+			findingBlock(p, f, svcs, r.Findings, opt, true)
 		}
 	}
 	if len(explained) > 0 {
 		p.line("")
-		p.line("Explained by other findings")
+		p.line("%s", st.bold("Explained by other findings"))
 		for _, f := range explained {
 			var causes []string
 			for _, id := range f.CausedBy {
@@ -93,21 +89,22 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 					causes = append(causes, fmt.Sprintf("%s on %s", c.Title, svcName(c.Services[0], svcs)))
 				}
 			}
-			p.line("  %-8s %s · %s ← %s", strings.ToUpper(string(f.Severity)), svcName(f.Services[0], svcs), f.Title, strings.Join(causes, ", "))
+			pad := strings.Repeat(" ", max(0, 8-len(f.Severity)))
+			p.line("  %s%s %s · %s %s %s", st.severity(f.Severity), pad, st.bold(svcName(f.Services[0], svcs)), f.Title, st.dim("←"), strings.Join(causes, ", "))
 			for _, reason := range f.LinkReasons {
-				p.line("           why: %s", reason)
+				p.line("           %s", st.dim("why: "+reason))
 			}
 		}
 	}
 	if len(unexplained) > 0 {
 		p.line("")
-		p.line("Problems with no visible cause (the cause may be outside what StackDoctor can see)")
+		p.line("%s %s", st.bold("Problems with no visible cause"), st.dim("(the cause may be outside what StackDoctor can see)"))
 		p.line("")
 		for i, f := range unexplained {
 			if i > 0 {
 				p.line("")
 			}
-			findingBlock(p, f, svcs, r.Findings, opt.Now, false)
+			findingBlock(p, f, svcs, r.Findings, opt, false)
 		}
 	}
 
@@ -119,13 +116,14 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 		summaryLine += fmt.Sprintf(" %s below %s not shown.", plural(hidden, "finding"), opt.MinSeverity)
 	}
 	p.line("%s", summaryLine)
-	p.line("Findings are candidates based on the evidence shown; verify before acting.")
-	gapsText(p, r.Gaps)
+	p.line("%s", st.dim("Findings are candidates based on the evidence shown; verify before acting."))
+	notChecked(p, r, st)
 	return p.err
 }
 
-func findingBlock(p *printer, f model.Finding, svcs map[model.ServiceID]model.Service, all []model.Finding, now time.Time, root bool) {
-	p.line("%s · %s   (confidence %s)", strings.ToUpper(string(f.Severity)), f.Title, f.Confidence)
+func findingBlock(p *printer, f model.Finding, svcs map[model.ServiceID]model.Service, all []model.Finding, opt DiagnoseOptions, root bool) {
+	st, now := opt.Style, opt.Now
+	p.line("%s · %s   %s", st.severity(f.Severity), st.bold(f.Title), st.dim("(confidence "+string(f.Confidence)+")"))
 	for _, id := range f.Services {
 		p.line("  Service:   %s", svcLabel(id, svcs))
 	}
@@ -135,28 +133,28 @@ func findingBlock(p *printer, f model.Finding, svcs map[model.ServiceID]model.Se
 			for i, id := range chain {
 				names[i] = svcName(id, svcs)
 			}
-			p.line("  Impact:    %s", strings.Join(names, " → "))
+			p.line("  Impact:    %s", strings.Join(names, st.dim(" → ")))
 		}
 	}
 	p.line("  Evidence:")
 	for _, e := range f.Evidence {
 		when := ""
-		if !e.At.IsZero() && e.Source != "state" {
+		if !e.At.IsZero() && (e.Source == "logs" || e.Source == "events") {
 			when = " " + ago(now.Sub(e.At))
 		}
-		p.line("    [%s%s] %s", e.Source, when, clip(e.Text))
+		p.line("    %s %s", st.dim("["+e.Source+when+"]"), clip(e.Text))
 	}
 	if len(f.Recommendation) > 0 {
-		p.line("  Suggested steps (run manually, in order):")
-		steps(p, f.Recommendation, true)
+		p.line("  Suggested steps %s", st.dim("(run manually, in order):"))
+		steps(p, st, f.Recommendation, true)
 	}
 	if len(f.Verification) > 0 {
 		p.line("  Verify:")
-		steps(p, f.Verification, false)
+		steps(p, st, f.Verification, false)
 	}
 }
 
-func steps(p *printer, ss []model.Step, numbered bool) {
+func steps(p *printer, st Style, ss []model.Step, numbered bool) {
 	for i, s := range ss {
 		if numbered {
 			p.line("    %d. %s", i+1, s.Text)
@@ -164,19 +162,8 @@ func steps(p *printer, ss []model.Step, numbered bool) {
 			p.line("    - %s", s.Text)
 		}
 		if s.Command != "" {
-			p.line("       $ %s", s.Command)
+			p.line("       %s", st.cyan("$ "+s.Command))
 		}
-	}
-}
-
-func gapsText(p *printer, gaps []model.CapabilityGap) {
-	if len(gaps) == 0 {
-		return
-	}
-	p.line("")
-	p.line("Not checked (%d):", len(gaps))
-	for _, g := range gaps {
-		p.line("  - %s/%s %s: %s", g.Target, g.Provider, g.Check, g.Reason)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/model"
@@ -20,9 +19,16 @@ func JSON(w io.Writer, r model.Report) error {
 	return enc.Encode(r)
 }
 
+// TextOptions controls human-readable output.
+type TextOptions struct {
+	Now   time.Time
+	Style Style
+}
+
 // ScanText writes a human-readable scan summary.
-func ScanText(w io.Writer, r model.Report, now time.Time) error {
+func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 	p := &printer{w: w}
+	st := opt.Style
 	states := map[model.ServiceID]model.ContainerState{}
 	engines := map[string]model.DockerEngine{}
 	for _, o := range r.Observations {
@@ -44,14 +50,14 @@ func ScanText(w io.Writer, r model.Report, now time.Time) error {
 		if i > 0 {
 			p.line("")
 		}
-		p.line("Target: %s", target)
+		p.line("%s", st.bold("Target: "+target))
 		for _, e := range r.Errors {
 			if e.Target == target {
-				p.line("  ✗ %s failed: %s", e.Stage, e.Message)
+				p.line("  %s %s failed: %s", st.fail(), e.Stage, e.Message)
 			}
 		}
 		if en, ok := engines[target]; ok {
-			p.line("  ✓ Docker environment detected")
+			p.line("  %s Docker environment detected", st.ok())
 			if en.Context != "" {
 				p.line("    Context:       %s", en.Context)
 			}
@@ -81,47 +87,67 @@ func ScanText(w io.Writer, r model.Report, now time.Time) error {
 		for _, g := range groupByProject(svcs) {
 			p.line("")
 			if g.project == "" {
-				p.line("  Standalone containers (%d)", len(g.services))
+				p.line("  %s", st.bold(fmt.Sprintf("Standalone containers (%d)", len(g.services))))
 			} else {
-				p.line("  Compose project: %s (%s)", g.project, plural(len(g.services), "container"))
+				p.line("  %s (%s)", st.bold("Compose project: "+g.project), plural(len(g.services), "container"))
 			}
-			if p.err != nil {
-				return p.err
-			}
-			if err := table(w, g.services, states, now); err != nil {
-				return err
+			for _, row := range table(g.services, states, opt) {
+				p.line("%s", row)
 			}
 		}
 	}
 
-	if len(r.Gaps) > 0 {
-		p.line("")
-		p.line("Not checked:")
-		for _, g := range r.Gaps {
-			p.line("  - [%s/%s] %s: %s", g.Target, g.Provider, g.Check, g.Reason)
-		}
-	}
+	notChecked(p, r, st)
 	return p.err
 }
 
-func table(w io.Writer, svcs []model.Service, states map[model.ServiceID]model.ContainerState, now time.Time) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "    SERVICE\tTYPE\tIMAGE\tSTATE\tHEALTH\tRESTARTS\tPORTS")
+func table(svcs []model.Service, states map[model.ServiceID]model.ContainerState, opt TextOptions) []string {
+	st := opt.Style
+	rows := [][]string{{st.dim("SERVICE"), st.dim("TYPE"), st.dim("IMAGE"), st.dim("STATE"), st.dim("HEALTH"), st.dim("RESTARTS"), st.dim("PORTS")}}
 	for _, s := range svcs {
-		st, ok := states[s.ID]
+		cs, ok := states[s.ID]
 		state, health, restarts, ports := "?", "-", "-", "-"
 		if ok {
-			state = stateText(st, now)
+			state = colorState(st, cs, stateText(cs, opt.Now))
 			// Docker keeps the last health status after a container stops; it is stale then.
-			if st.Health != "" && st.Running {
-				health = st.Health
+			if cs.Health != "" && cs.Running {
+				health = colorHealth(st, cs.Health)
 			}
-			restarts = strconv.Itoa(st.RestartCount)
-			ports = portsText(st.Ports)
+			restarts = strconv.Itoa(cs.RestartCount)
+			if cs.RestartCount > 0 {
+				restarts = st.yellow(restarts)
+			}
+			ports = portsText(cs.Ports)
 		}
-		fmt.Fprintf(tw, "    %s\t%s\t%s\t%s\t%s\t%s\t%s\n", displayName(s), typeText(s), s.Image, state, health, restarts, ports)
+		rows = append(rows, []string{displayName(s), typeText(s), s.Image, state, health, restarts, ports})
 	}
-	return tw.Flush()
+	return columns(rows, "    ")
+}
+
+func colorState(st Style, cs model.ContainerState, text string) string {
+	switch {
+	case cs.Restarting, cs.OOMKilled, cs.Status == "dead":
+		return st.red(text)
+	case cs.Status == "paused":
+		return st.yellow(text)
+	case cs.Running:
+		return st.green(text)
+	case cs.Status == "exited" && cs.ExitCode != 0:
+		return st.red(text)
+	default:
+		return st.dim(text)
+	}
+}
+
+func colorHealth(st Style, h string) string {
+	switch h {
+	case "healthy":
+		return st.green(h)
+	case "unhealthy":
+		return st.red(h)
+	default:
+		return st.yellow(h)
+	}
 }
 
 type projectGroup struct {
@@ -181,6 +207,8 @@ func typeText(s model.Service) string {
 
 func stateText(st model.ContainerState, now time.Time) string {
 	switch {
+	case st.Status == "paused": // Docker reports paused containers as Running
+		return "paused"
 	case st.Restarting:
 		return "restarting"
 	case st.Running:
@@ -206,6 +234,8 @@ func summary(svcs []model.Service, states map[model.ServiceID]model.ContainerSta
 		switch {
 		case !ok:
 			counts["unknown"]++
+		case st.Status == "paused":
+			counts["paused"]++
 		case st.Restarting:
 			counts["restarting"]++
 		case st.Running && st.Health == "unhealthy":

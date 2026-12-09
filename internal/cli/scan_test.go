@@ -18,7 +18,8 @@ import (
 func testDeps(host string) deps {
 	now := func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) }
 	return deps{
-		now: now,
+		now:    now,
+		getenv: func(string) string { return "" },
 		dockerE: func() (connection.DockerEnv, error) {
 			return connection.DockerEnv{
 				Getenv: func(k string) string {
