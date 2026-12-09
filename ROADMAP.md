@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **13 / 31 milestones**
+Progress: **14 / 31 milestones**
 
 ---
 
@@ -90,7 +90,8 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
 
 - [x] **M2.1 Bubble Tea TUI** — workspace tree, service detail, logs, findings, keyboard help (`↑↓ Enter D S`).
   *Done 2026-12-09:* `stackdoctor tui` and bare `stackdoctor` on a terminal; tree with severity markers and live preview, service detail, logs (container output or journal), diagnosis screen, help; `↑↓ Enter l D S Esc r ? q`; async, cancellable loads; rendered through `internal/report` so redaction and wording match `diagnose`. Checked in a real terminal against a 40-container SSH host.
-- [ ] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
+- [x] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
+  *Done 2026-12-09:* `graph.Infer` adds env-var/DSN references (values never stored), Nginx upstream/proxy_pass via the GET archive endpoint, observed TCP from `/proc/<pid>/net/tcp` (PIDs verified by cgroup), weak shared-network edges behind `--weak`; `stackdoctor graph -o text|json|dot|mermaid [--evidence]`; TUI dependency map (`m`); diagnosis uses the richer graph. Verified over SSH on a 40-container host: Harbor's Nginx upstreams, env and observed edges found; host-network containers are skipped for observed TCP (they showed the host's sockets).
 - [ ] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
 - [ ] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
 - [x] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.

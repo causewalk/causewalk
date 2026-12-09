@@ -227,3 +227,72 @@ type JournalEntry struct {
 	Identifier string    `json:"identifier,omitempty"` // SYSLOG_IDENTIFIER, e.g. "kernel"
 	Message    string    `json:"message"`
 }
+
+// Observations used to infer dependency edges (M2.2).
+const (
+	// ObsContainerNetwork is how a container is reached and which hosts it
+	// refers to. Payload: ContainerNetwork.
+	ObsContainerNetwork = "container.network"
+	// ObsContainerConnections are the TCP sockets seen in a container's network
+	// namespace at scan time. Payload: ContainerConnections.
+	ObsContainerConnections = "container.connections"
+)
+
+// ContainerNetwork is a container's network identity and the hosts its
+// configuration points at.
+type ContainerNetwork struct {
+	// Mode is Docker's network mode: bridge, host, none, container:<id> or a network name.
+	Mode     string              `json:"mode,omitempty"`
+	Networks []NetworkAttachment `json:"networks"`
+	// ExposedPorts are the TCP ports the image or Compose file exposes.
+	ExposedPorts []uint16 `json:"exposed_ports,omitempty"`
+	// References are hosts named in the container's environment or, for Nginx,
+	// its upstream/proxy_pass configuration. Only host, port and where they
+	// were found are kept: never the full value, which may hold credentials.
+	References []HostReference `json:"references,omitempty"`
+}
+
+// NetworkAttachment is one network a container is connected to.
+type NetworkAttachment struct {
+	Name    string `json:"name"`
+	IP      string `json:"ip,omitempty"`
+	IPv6    string `json:"ipv6,omitempty"`
+	Gateway string `json:"gateway,omitempty"`
+	// Aliases are the names other containers on this network can resolve to
+	// this one (Compose service name, container name, user aliases).
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+// Kinds of HostReference.
+const (
+	ReferenceEnv   = "env"
+	ReferenceNginx = "nginx"
+)
+
+// HostReference is a host:port a container is configured to talk to.
+type HostReference struct {
+	// Kind is env or nginx.
+	Kind string `json:"kind"`
+	// Where names the setting, e.g. "SPRING_DATASOURCE_URL" or
+	// "upstream core in /etc/nginx/nginx.conf".
+	Where  string `json:"where"`
+	Scheme string `json:"scheme,omitempty"`
+	Host   string `json:"host"`
+	Port   uint16 `json:"port,omitempty"`
+}
+
+// ContainerConnections are TCP sockets of a container's network namespace.
+type ContainerConnections struct {
+	// Listening are local TCP ports in LISTEN state.
+	Listening []uint16 `json:"listening"`
+	// Established are open connections, at most maxConnections; Truncated is
+	// true when there were more.
+	Established []TCPConnection `json:"established"`
+	Truncated   bool            `json:"truncated,omitempty"`
+}
+
+// TCPConnection is one established TCP connection, as "ip:port" (IPv6 in brackets).
+type TCPConnection struct {
+	Local  string `json:"local"`
+	Remote string `json:"remote"`
+}

@@ -19,6 +19,9 @@ func TestGoldenText(t *testing.T) {
 		{"scan.txt", func(t *testing.T) string { return fakeStack(t).Host() }, []string{"scan", "--color", "never"}},
 		{"diagnose.txt", func(t *testing.T) string { return aofStack(t).Host() }, []string{"diagnose", "--color", "never"}},
 		{"diagnose.color.txt", func(t *testing.T) string { return aofStack(t).Host() }, []string{"diagnose", "--color", "always"}},
+		{"graph.txt", func(t *testing.T) string { return aofStack(t).Host() }, []string{"graph", "--color", "never", "--evidence"}},
+		{"graph.dot", func(t *testing.T) string { return aofStack(t).Host() }, []string{"graph", "-o", "dot"}},
+		{"graph.mmd", func(t *testing.T) string { return aofStack(t).Host() }, []string{"graph", "-o", "mermaid"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {

@@ -1,0 +1,15 @@
+digraph stackdoctor {
+  rankdir=LR;
+  node [shape=box, style=rounded, fontname="Helvetica"];
+  edge [fontname="Helvetica", fontsize=10];
+  subgraph "cluster_0" {
+    label="local";
+    "local/container/kfks-backend-1" [label="kfks-backend-1\nspring-boot"];
+    "local/container/kfks-nginx-1" [label="kfks-nginx-1\nnginx"];
+    "local/container/kfks-postgres-1" [label="kfks-postgres-1\npostgres"];
+    "local/container/kfks-redis-1" [label="kfks-redis-1\nredis"];
+  }
+  "local/container/kfks-backend-1" -> "local/container/kfks-postgres-1" [label="compose_depends_on, env_var (high)", style=solid];
+  "local/container/kfks-backend-1" -> "local/container/kfks-redis-1" [label="compose_depends_on, env_var (high)", style=solid];
+  "local/container/kfks-nginx-1" -> "local/container/kfks-backend-1" [label="compose_depends_on, nginx_upstream (high)", style=solid];
+}

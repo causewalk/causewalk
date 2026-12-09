@@ -195,6 +195,9 @@ func TestServicesScreen(t *testing.T) {
 		"‼ redis", "✗ backend",
 		"↑↓ move · Enter details",
 	)
+	h.press("m")
+	wantContains(t, h.screen(), "· dependencies", "shop-backend-1 (spring-boot)", "→ shop-redis-1", "compose_depends_on")
+	h.press("S")
 	// First selectable row is the host; the preview follows the cursor.
 	if got := h.m.selected(); got != sid(t, model.KindHost, "prod") {
 		t.Fatalf("selected %q, want the host", got)

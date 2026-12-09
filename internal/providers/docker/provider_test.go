@@ -176,7 +176,8 @@ func TestProviderLogsAndEvents(t *testing.T) {
 	t.Parallel()
 	d := dockertest.New(t)
 	d.Add(dockertest.Fixture{ID: "aaa111", Name: "redis", Image: "redis:8", Status: "restarting", Restarts: 3, ExitCode: 1})
-	d.Add(dockertest.Fixture{ID: "bbb222", Name: "web", Image: "nginx:1", Status: "running", Health: "unhealthy"})
+	d.Add(dockertest.Fixture{ID: "bbb222", Name: "web", Image: "nginx:1", Status: "running", Health: "unhealthy",
+		Files: map[string]string{"/etc/nginx/nginx.conf": "http { server { location / { proxy_pass http://app:3000; } } }"}})
 
 	at := func(min int) time.Time { return fixedNow.Add(time.Duration(min) * time.Minute) }
 	d.AddLogs("aaa111", false,
@@ -327,5 +328,53 @@ func testEventCoverage(t *testing.T, execEvents int, wantTruncated bool, wantSin
 		if strings.Contains(req, "/events?") && strings.Contains(req, "event") && strings.Contains(req, "health_status") {
 			t.Errorf("events must not be filtered server-side (raw count needed): %s", req)
 		}
+	}
+}
+
+// recordingConn runs no command; it records the PIDs asked for.
+type recordingConn struct {
+	connection.Conn
+	pids []string
+}
+
+func (r *recordingConn) Run(_ context.Context, id connection.CommandID, args ...string) (connection.Result, error) {
+	if id == connection.CmdProcNetTCP {
+		r.pids = append(r.pids, args...)
+	}
+	return connection.Result{ExitCode: 2, Stderr: []byte("grep: no such file\n")}, nil
+}
+
+// Containers on the host network see the host's sockets: reading them would
+// attribute the host's connections (docker-proxy, host services) to them.
+func TestHostNetworkContainersGetNoObservedEdges(t *testing.T) {
+	t.Parallel()
+	d := dockertest.New(t)
+	d.Add(dockertest.Fixture{ID: "a1", Name: "api", Image: "acme/api:1", Status: "running", Pid: 4101})
+	d.Add(dockertest.Fixture{ID: "b2", Name: "worker", Image: "acme/worker:1", Status: "running", Pid: 4102, NetworkMode: "host"})
+	d.Add(dockertest.Fixture{ID: "c3", Name: "sidecar", Image: "acme/sidecar:1", Status: "running", Pid: 4103, NetworkMode: "container:a1"})
+
+	p := docker.New(envFor(d.Host()), func() time.Time { return fixedNow })
+	defer p.Close()
+	conn := &recordingConn{Conn: connection.NewLocal()}
+	ctx := context.Background()
+	svcs, _, err := p.Discover(ctx, local, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, gaps, err := p.Collect(ctx, local, conn, svcs, discovery.CollectOptions{Concurrency: 2, Window: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(conn.pids, ",") != "4101" {
+		t.Errorf("PIDs read = %v, want only the bridge container", conn.pids)
+	}
+	var found bool
+	for _, g := range gaps {
+		if g.Check == "connections" && strings.Contains(g.Reason, "2 containers share the host's") && strings.Contains(g.Reason, "sidecar, worker") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no shared-network gap in %+v", gaps)
 	}
 }

@@ -18,25 +18,44 @@ func aofStack(t *testing.T) *dockertest.Daemon {
 	d := dockertest.New(t)
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	d.Add(dockertest.Fixture{ID: "r1", Name: "kfks-redis-1", Image: "redis:7.2", Status: "restarting", Restarts: 14, ExitCode: 1,
-		Labels: compose("kfks", "redis", "1")})
+		Labels: compose("kfks", "redis", "1"), Exposed: []string{"6379/tcp"}, Networks: kfksNet("redis", "kfks-redis-1", "172.18.0.3")})
 	d.AddLogs("r1", false,
 		dockertest.LogEntry{At: now.Add(-6 * time.Minute), Stream: "stdout", Text: "1:M 09 Dec 2026 09:54:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>"},
 	)
 	backend := compose("kfks", "backend", "1")
 	backend["stackdoctor.type"] = "spring-boot"
 	backend["com.docker.compose.depends_on"] = "redis:service_started:false,postgres:service_healthy:false"
-	d.Add(dockertest.Fixture{ID: "b1", Name: "kfks-backend-1", Image: "acme/backend:1.5.0", Status: "running", Health: "unhealthy", Labels: backend})
+	d.Add(dockertest.Fixture{ID: "b1", Name: "kfks-backend-1", Image: "acme/backend:1.5.0", Status: "running", Health: "unhealthy", Labels: backend,
+		Env: []string{
+			"SPRING_DATA_REDIS_HOST=redis", "SPRING_DATA_REDIS_PORT=6379",
+			"SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/kfks?user=app&password=Pa55w0rd",
+			"SPRING_DATASOURCE_PASSWORD=Pa55w0rd", "JAVA_OPTS=-Xmx512m",
+		},
+		Networks: kfksNet("backend", "kfks-backend-1", "172.18.0.6")})
 	d.AddLogs("b1", false,
 		dockertest.LogEntry{At: now.Add(-5 * time.Minute), Stream: "stderr", Text: "Caused by: io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: redis/172.18.0.3:6379 password=Pa55w0rd"},
 	)
-	d.Add(dockertest.Fixture{ID: "p1", Name: "kfks-postgres-1", Image: "postgres:18", Status: "running", Health: "healthy", Labels: compose("kfks", "postgres", "1")})
+	d.Add(dockertest.Fixture{ID: "p1", Name: "kfks-postgres-1", Image: "postgres:18", Status: "running", Health: "healthy", Labels: compose("kfks", "postgres", "1"),
+		Exposed: []string{"5432/tcp"}, Networks: kfksNet("postgres", "kfks-postgres-1", "172.18.0.2")})
 	nginx := compose("kfks", "nginx", "1")
 	nginx["com.docker.compose.depends_on"] = "backend:service_started:false"
-	d.Add(dockertest.Fixture{ID: "n1", Name: "kfks-nginx-1", Image: "nginx:1.27", Status: "running", Labels: nginx})
+	d.Add(dockertest.Fixture{ID: "n1", Name: "kfks-nginx-1", Image: "nginx:1.27", Status: "running", Labels: nginx,
+		Networks: kfksNet("nginx", "kfks-nginx-1", "172.18.0.7"),
+		Files: map[string]string{
+			"/etc/nginx/nginx.conf":          "events {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n",
+			"/etc/nginx/conf.d/default.conf": "server {\n  listen 80;\n  location /api/ { proxy_pass http://backend:8080; }\n}\n",
+		}})
 	d.AddLogs("n1", false,
 		dockertest.LogEntry{At: now.Add(-4 * time.Minute), Stream: "stderr", Text: `2026/12/09 09:56:00 [error] 29#29: *812 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: _, request: "GET /api/orders HTTP/1.1", upstream: "http://172.18.0.6:8080/api/orders"`},
 	)
 	return d
+}
+
+// kfksNet attaches a container to the project's default network like Compose does.
+func kfksNet(service, name, ip string) map[string]map[string]any {
+	return map[string]map[string]any{"kfks_default": {
+		"IPAddress": ip, "Gateway": "172.18.0.1", "Aliases": []string{service}, "DNSNames": []string{name, service},
+	}}
 }
 
 func TestDiagnoseText(t *testing.T) {
@@ -86,8 +105,28 @@ func TestDiagnoseJSONAndFailOn(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Edges) != 3 { // backend→redis, backend→postgres, nginx→backend
+	// backend→redis, backend→postgres and nginx→backend, each declared by
+	// depends_on and inferred from env vars or the Nginx config.
+	sources := map[string]bool{}
+	for _, e := range r.Edges {
+		_, _, from, _ := e.From.Parts()
+		_, _, to, _ := e.To.Parts()
+		sources[from+"→"+to+" "+string(e.Source)+" "+string(e.Confidence)] = true
+	}
+	for _, want := range []string{
+		"kfks-backend-1→kfks-redis-1 compose_depends_on high", "kfks-backend-1→kfks-redis-1 env_var medium",
+		"kfks-backend-1→kfks-postgres-1 compose_depends_on high", "kfks-backend-1→kfks-postgres-1 env_var medium",
+		"kfks-nginx-1→kfks-backend-1 compose_depends_on high", "kfks-nginx-1→kfks-backend-1 nginx_upstream high",
+	} {
+		if !sources[want] {
+			t.Errorf("missing edge %s in %v", want, sources)
+		}
+	}
+	if len(r.Edges) != 6 {
 		t.Errorf("edges = %+v", r.Edges)
+	}
+	if strings.Contains(out.String(), "Pa55w0rd") || strings.Contains(out.String(), "-Xmx512m") {
+		t.Error("environment values must not reach the report")
 	}
 	var roots []string
 	for _, f := range r.Findings {

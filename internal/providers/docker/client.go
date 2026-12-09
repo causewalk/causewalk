@@ -108,6 +108,32 @@ func (c *Client) ContainerInspect(ctx context.Context, id string) (ContainerJSON
 	return out, c.getJSON(ctx, "/containers/"+id+"/json", nil, &out)
 }
 
+// ContainerArchive returns a tar stream of path inside the container (GET
+// /containers/{id}/archive). It only reads: Docker's write counterpart is PUT.
+// At most limit bytes are readable; the caller closes the stream.
+func (c *Client) ContainerArchive(ctx context.Context, id, path string, limit int64) (io.ReadCloser, error) {
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return nil, fmt.Errorf("invalid container id %q", id)
+	}
+	p := "/containers/" + id + "/archive"
+	resp, err := c.do(ctx, c.versioned(p), url.Values{"path": {path}})
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		var apiErr struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&apiErr)
+		return nil, &APIError{Path: p, StatusCode: resp.StatusCode, Message: apiErr.Message}
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(resp.Body, limit), resp.Body}, nil
+}
+
 func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any) error {
 	resp, err := c.do(ctx, c.versioned(path), q)
 	if err != nil {

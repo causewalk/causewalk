@@ -14,6 +14,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/connection"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/stackdoctor/stackdoctor/internal/providers/nginx"
 )
 
 // Name is the provider name.
@@ -242,6 +243,10 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 	type result struct {
 		obs  []model.Observation
 		gaps []model.CapabilityGap
+		pid  *pidRef
+		// sharedNet is set when the container has no network namespace of its
+		// own (host or another container's), so its socket table is not its own.
+		sharedNet string
 	}
 	results := make([]result, len(svcs))
 	sem := make(chan struct{}, max(opt.Concurrency, 1))
@@ -282,6 +287,28 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 			}
 			add(model.ObsContainerState, stateOf(ins))
 
+			var nginxRefs []model.HostReference
+			if svc.Type == "nginx" {
+				refs, err := nginxReferences(ctx, s.client, cid)
+				var apiErr *APIError
+				switch {
+				case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
+					res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: "nginx config " + svc.Name,
+						Reason: "no " + nginx.ConfigDir + " in the container (configuration kept elsewhere); its upstreams are not in the graph"})
+				case err != nil:
+					gap("nginx config", err)
+				}
+				nginxRefs = refs
+			}
+			add(model.ObsContainerNetwork, networkOf(ins, nginxRefs))
+			if ins.State.Running && ins.State.Pid > 0 {
+				if mode := ins.HostConfig.NetworkMode; mode == "host" || strings.HasPrefix(mode, "container:") {
+					res.sharedNet = svc.Name
+				} else {
+					res.pid = &pidRef{svc: svc.ID, name: svc.Name, fullID: ins.ID, pid: ins.State.Pid}
+				}
+			}
+
 			if evErr == nil {
 				add(model.ObsContainerEvents, eventsFor(events, ins.ID, now))
 			}
@@ -300,9 +327,36 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
+	var (
+		pids      []pidRef
+		sharedNet []string
+	)
 	for _, r := range results {
 		obs = append(obs, r.obs...)
 		gaps = append(gaps, r.gaps...)
+		if r.pid != nil {
+			pids = append(pids, *r.pid)
+		}
+		if r.sharedNet != "" {
+			sharedNet = append(sharedNet, r.sharedNet)
+		}
+	}
+	if len(sharedNet) > 0 {
+		gaps = append(gaps, sharedNetGap(t.Name, sharedNet))
+	}
+
+	conns, cgaps := connections(ctx, c, t.Name, pids)
+	gaps = append(gaps, cgaps...)
+	for _, r := range pids {
+		cc, ok := conns[r.svc]
+		if !ok {
+			continue
+		}
+		o, err := model.NewObservation(t.Name, Name, model.ObsContainerConnections, r.svc, now, cc)
+		if err != nil {
+			return nil, nil, err
+		}
+		obs = append(obs, o)
 	}
 	return obs, gaps, nil
 }

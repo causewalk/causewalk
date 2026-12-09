@@ -36,6 +36,29 @@ func TestCommandArgv(t *testing.T) {
 	}
 }
 
+func TestProcNetTCPArgv(t *testing.T) {
+	t.Parallel()
+	argv, err := CommandArgv(CmdProcNetTCP, "412", "9001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `grep -H  /proc/412/cgroup /proc/412/net/tcp /proc/412/net/tcp6 /proc/9001/cgroup /proc/9001/net/tcp /proc/9001/net/tcp6`
+	if got := strings.Join(argv, " "); got != want {
+		t.Errorf("argv %q\nwant %q", got, want)
+	}
+	many := make([]string, MaxPIDsPerCommand+1)
+	for i := range many {
+		many[i] = "1"
+	}
+	for _, bad := range [][]string{
+		nil, many, {"0"}, {"1/../../etc/shadow"}, {"self"}, {"12 13"}, {"-1"}, {"1234567890"},
+	} {
+		if _, err := CommandArgv(CmdProcNetTCP, bad...); err == nil {
+			t.Errorf("args %q accepted", bad)
+		}
+	}
+}
+
 // Every allowlisted program must be a read-only tool. This list is the review
 // gate: extending it needs a reason in the PR.
 func TestAllowlistOnlyReadOnlyPrograms(t *testing.T) {

@@ -195,6 +195,7 @@ Remote commands are defined in one place (`internal/connection/commands.go`) as 
 | `linux.ss-listen` | `ss -Htlnp` |
 | `linux.units-failed` | `systemctl list-units --state=failed --no-legend --plain --no-pager` |
 | `linux.journal-errors` | `journalctl --no-pager -p err -o json --since=-{0}s --lines={1}`; both arguments must be 1–7 digits |
+| `linux.proc-net-tcp` | `grep -H "" /proc/<pid>/cgroup /proc/<pid>/net/tcp /proc/<pid>/net/tcp6` per PID (1–128 PIDs, each `^[1-9][0-9]{0,8}$`); observed TCP edges |
 | planned | `ip -j route`, `getent hosts <name>` |
 
 Arguments are substituted only into `{n}` placeholders and must match a per-argument pattern. Locally argv is executed without a shell; over SSH every word is single-quoted and prefixed with `env LC_ALL=C` so output does not depend on the target's locale. Exit status 127 over SSH means the program is missing (`ErrCommandNotFound` → capability gap). A test keeps the set of programs to read-only tools.
@@ -237,7 +238,7 @@ type Detector interface {                                                    // 
 
 | Provider | Discover | Collect | Edges | Detectors |
 |---|---|---|---|---|
-| `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, stats | `depends_on` (from compose labels / config hash), `stackdoctor.depends-on`, env vars, shared networks | restart loop, OOMKilled, unhealthy, exit code, port conflict |
+| `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `stackdoctor.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
 | `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
 | `postgres` (v0.3) | — / endpoint | `pg_stat_activity`, locks, settings | — | long query, idle-in-tx, connection exhaustion, lock wait |
 | `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
@@ -286,8 +287,13 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
   - `com.docker.compose.depends_on` — written by Compose v2 on every container as `service:condition:restart,...`.
   - `stackdoctor.depends-on` — user label, comma-separated names.
   - Names resolve on the same target: same Compose project first, then a Compose service name unique to one project, then a container name. A service with several replicas yields one edge per replica. A name that is missing or shared by several projects is never guessed: it is reported as a capability gap (`graph`/`dependency`).
-- Env var inference: parse values that look like URLs/DSNs (`jdbc:postgresql://db:5432/x`, `redis://cache:6379`, `amqp://…`) and keys ending in `_HOST`/`_URL`/`_ADDR`; resolve hostnames against compose service names, container names and network aliases.
-- Exports: JSON, DOT (Graphviz), Mermaid, plain text tree.
+- `graph.Infer` (M2.2) adds, on top of the declared edges:
+  - **Env vars** (`env_var`, medium). The docker provider reduces `Config.Env` to host references *inside the provider* (`graph.EnvReferences`): `scheme://host:port` anywhere in a value (URLs, DSNs, `jdbc:postgresql://…`, multi-host `mongodb://a,b`), and bare `host[:port]` lists in keys ending `_HOST`, `_ADDR`, `_SERVERS`, `BOOTSTRAP_SERVERS`… (port from the matching `_PORT`). Only key name, scheme, host and port are stored in `container.network`; values, and keys that look secret (`PASS`, `TOKEN`, `SECRET`, `_KEY`), never leave the provider.
+  - **Nginx** (`nginx_upstream`, high). For containers classified `nginx`, `/etc/nginx` is read through `GET /containers/{id}/archive` (bounded: 4 MiB tar, 1 MiB text) and parsed for `upstream { server … }` and `*_pass` targets (`internal/providers/nginx`); variables and unix sockets are skipped.
+  - Host names resolve like Docker's DNS: aliases and container names of containers on a network the source shares; IPs of containers; a network gateway plus a published host port resolves to the publishing container. Without network data, the declared-name rules apply. A name that matches services of several Compose projects is never guessed. Unresolved references are not gaps (external hosts are normal).
+  - **Observed TCP** (`tcp_observed`, medium). For running containers the docker provider runs `linux.proc-net-tcp` once per target (≤128 PIDs per call): `grep -H "" /proc/<pid>/{cgroup,net/tcp,net/tcp6}`. A PID is trusted only if its cgroup contains the container's full ID, so Docker Desktop VMs or remote daemons (PIDs meaningless on this machine) yield a gap, not wrong edges. Containers with `network_mode: host` or `container:<x>` are skipped (one gap lists them): their socket table is the host's or another container's, and reading it attributed the host's connections (docker-proxy, host services) to every such container on a real server. An established connection is an edge from client to server when the remote port is one the server listens on (or exposes); the client's own end must not be a listening port.
+  - **Shared networks** (`network`, low), only with `graph --weak`: from a service to a backing service (database, cache, broker) on a common user-defined network, where no stronger edge exists. Diagnosis never infers these.
+- Renderers (`internal/report/graph.go`) collapse parallel edges per pair (highest confidence, all sources): text (`--evidence` adds the reason of each edge), DOT (solid/dashed/dotted = high/medium/low), Mermaid, and the report JSON.
 
 ## 7. Diagnostic engine (`internal/diagnostics`)
 
@@ -426,7 +432,7 @@ Correlation never deletes findings; it annotates them. All annotations are expla
 stackdoctor                       # → TUI if TTY, help otherwise
 stackdoctor scan      [-t T | --env E | --context C] [-o text|json]
 stackdoctor diagnose  [...]       [--min-severity warning] [--fail-on critical] [-o text|json|markdown]
-stackdoctor graph     [...]       [-o text|json|dot|mermaid]
+stackdoctor graph     [...]       [-o text|json|dot|mermaid] [--evidence] [--weak]
 stackdoctor logs      -t T SERVICE [--since 30m] [--grep re]
 stackdoctor target    add|list|remove|import docker-contexts
 stackdoctor service   add|list|remove
@@ -449,8 +455,8 @@ Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `stackdoctor tui` or 
 
 - The TUI holds view state only (screen, cursor, scroll). It gets data through `tui.Options.Load`, which the CLI wires to `engine.Diagnose`; the call runs as a `tea.Cmd`, is cancelled on quit, and results of a superseded load are dropped.
 - Every screen is rendered by `internal/report`, so the TUI shows the same redacted data as `diagnose`: `report.Outline` (tree), `report.ServiceText` (detail and preview), `report.LogsText`, `report.DiagnoseText`.
-- Screens (implemented): services (tree target → host / failed units / Compose projects → services, with severity markers, plus a preview of the selected service), service detail (state, dependencies with source and confidence, findings with evidence and steps, recent logs), logs (all collected lines; journal entries for hosts and units), diagnosis. Planned: graph (M2.2), diff (M2.4), environments (M2.3).
-- Keys: `↑↓`/`jk` move, `Enter` details, `l` logs, `D` diagnosis, `S` services, `Esc` back, `r` rescan, `?` help, `q` quit.
+- Screens (implemented): services (tree target → host / failed units / Compose projects → services, with severity markers, plus a preview of the selected service), service detail (state, dependencies with source and confidence, findings with evidence and steps, recent logs), logs (all collected lines; journal entries for hosts and units), diagnosis. dependency map (M2.2). Planned: diff (M2.4), environments (M2.3).
+- Keys: `↑↓`/`jk` move, `Enter` details, `l` logs, `D` diagnosis, `m` dependency map, `S` services, `Esc` back, `r` rescan, `?` help, `q` quit.
 
 ### MCP (`internal/mcp`)
 
@@ -548,6 +554,6 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | 005 | Diagnostics are pure functions over observations | Accepted |
 | 006 | Remote Docker via SSH socket forwarding, `docker system dial-stdio` fallback (same API client either way; no CLI output parsing) | Accepted |
 | 007 | Read-only; no mutating actions in MVP | Accepted |
-| 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. | Accepted |
+| 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. Reading files (Nginx config) uses `GET /containers/{id}/archive`, never `exec`. | Accepted |
 
 Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

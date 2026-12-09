@@ -37,16 +37,31 @@ type ContainerJSON struct {
 		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
 		Tty    bool              `json:"Tty"`
+		// Env is read only to find host references (graph.EnvReferences);
+		// values never leave the provider.
+		Env          []string            `json:"Env"`
+		ExposedPorts map[string]struct{} `json:"ExposedPorts"`
 	} `json:"Config"`
 	HostConfig struct {
 		RestartPolicy struct {
 			Name string `json:"Name"`
 		} `json:"RestartPolicy"`
+		NetworkMode string `json:"NetworkMode"`
 	} `json:"HostConfig"`
 	NetworkSettings struct {
 		// Ports maps "5432/tcp" to host bindings (nil when not published).
-		Ports map[string][]PortBinding `json:"Ports"`
+		Ports    map[string][]PortBinding    `json:"Ports"`
+		Networks map[string]EndpointSettings `json:"Networks"`
 	} `json:"NetworkSettings"`
+}
+
+// EndpointSettings is a container's attachment to one network.
+type EndpointSettings struct {
+	Aliases           []string `json:"Aliases"`
+	DNSNames          []string `json:"DNSNames"` // API ≥ 1.44
+	IPAddress         string   `json:"IPAddress"`
+	GlobalIPv6Address string   `json:"GlobalIPv6Address"`
+	Gateway           string   `json:"Gateway"`
 }
 
 // PortBinding is a host binding of a container port.
@@ -64,6 +79,7 @@ type ContainerState struct {
 	Dead       bool    `json:"Dead"`
 	ExitCode   int     `json:"ExitCode"`
 	Error      string  `json:"Error"`
+	Pid        int     `json:"Pid"`
 	StartedAt  string  `json:"StartedAt"`
 	FinishedAt string  `json:"FinishedAt"`
 	Health     *Health `json:"Health"`

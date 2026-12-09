@@ -39,16 +39,34 @@ const (
 	// CmdJournalErrors reads error-level journal entries. Args: window in
 	// seconds, max entries; both validated as small integers.
 	CmdJournalErrors CommandID = "linux.journal-errors"
+
+	// CmdProcNetTCP reads, for each container init PID given, its cgroup (to
+	// prove the PID belongs to that container) and the TCP socket tables of its
+	// network namespace. Args: PIDs, validated as integers; each expands to
+	// three fixed /proc paths. Used by the docker provider for observed edges.
+	CmdProcNetTCP CommandID = "linux.proc-net-tcp"
 )
+
+// MaxPIDsPerCommand bounds the PIDs one CmdProcNetTCP call takes.
+const MaxPIDsPerCommand = 128
 
 // command is an argv template. "{0}", "{1}" … are replaced by arguments that
 // must match the corresponding pattern; nothing else is substituted.
 type command struct {
 	argv []string
 	args []*regexp.Regexp
+	// each, when set, makes the command variadic: every argument must match
+	// eachArg and is substituted for "{}" in each of these words, which are
+	// appended to argv. At most maxEach arguments, at least one.
+	each    []string
+	eachArg *regexp.Regexp
+	maxEach int
 }
 
-var smallInt = regexp.MustCompile(`^[0-9]{1,7}$`)
+var (
+	smallInt = regexp.MustCompile(`^[0-9]{1,7}$`)
+	pid      = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+)
 
 var commands = map[CommandID]command{
 	CmdDockerDialStdio: {argv: []string{"docker", "system", "dial-stdio"}},
@@ -70,6 +88,12 @@ var commands = map[CommandID]command{
 		argv: []string{"journalctl", "--no-pager", "-p", "err", "-o", "json", "--since=-{0}s", "--lines={1}"},
 		args: []*regexp.Regexp{smallInt, smallInt},
 	},
+	CmdProcNetTCP: {
+		argv:    []string{"grep", "-H", ""},
+		each:    []string{"/proc/{}/cgroup", "/proc/{}/net/tcp", "/proc/{}/net/tcp6"},
+		eachArg: pid,
+		maxEach: MaxPIDsPerCommand,
+	},
 }
 
 // CommandArgv returns the argv for an allowlisted command with validated arguments.
@@ -77,6 +101,21 @@ func CommandArgv(id CommandID, args ...string) ([]string, error) {
 	c, ok := commands[id]
 	if !ok {
 		return nil, fmt.Errorf("command %q is not allowlisted", id)
+	}
+	if c.each != nil {
+		if len(args) == 0 || len(args) > c.maxEach {
+			return nil, fmt.Errorf("command %q takes 1 to %d arguments, got %d", id, c.maxEach, len(args))
+		}
+		out := append([]string(nil), c.argv...)
+		for i, a := range args {
+			if !c.eachArg.MatchString(a) {
+				return nil, fmt.Errorf("command %q: argument %d %q is not allowed", id, i, a)
+			}
+			for _, w := range c.each {
+				out = append(out, strings.ReplaceAll(w, "{}", a))
+			}
+		}
+		return out, nil
 	}
 	if len(args) != len(c.args) {
 		return nil, fmt.Errorf("command %q takes %d arguments, got %d", id, len(c.args), len(args))

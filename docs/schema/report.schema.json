@@ -34,6 +34,35 @@
       ],
       "type": "string"
     },
+    "ContainerConnections": {
+      "description": "ContainerConnections are TCP sockets of a container's network namespace.",
+      "properties": {
+        "established": {
+          "description": "Established are open connections, at most maxConnections; Truncated is true when there were more.",
+          "items": {
+            "$ref": "#/$defs/TCPConnection"
+          },
+          "type": "array"
+        },
+        "listening": {
+          "description": "Listening are local TCP ports in LISTEN state.",
+          "items": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "listening",
+        "established"
+      ],
+      "type": "object"
+    },
     "ContainerEvent": {
       "description": "ContainerEvent is one Docker container event.",
       "properties": {
@@ -115,6 +144,41 @@
         "since",
         "tail",
         "lines"
+      ],
+      "type": "object"
+    },
+    "ContainerNetwork": {
+      "description": "ContainerNetwork is a container's network identity and the hosts its configuration points at.",
+      "properties": {
+        "exposed_ports": {
+          "description": "ExposedPorts are the TCP ports the image or Compose file exposes.",
+          "items": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "description": "Mode is Docker's network mode: bridge, host, none, container:<id> or a network name.",
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "$ref": "#/$defs/NetworkAttachment"
+          },
+          "type": "array"
+        },
+        "references": {
+          "description": "References are hosts named in the container's environment or, for Nginx, its upstream/proxy_pass configuration. Only host, port and where they were found are kept: never the full value, which may hold credentials.",
+          "items": {
+            "$ref": "#/$defs/HostReference"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "networks"
       ],
       "type": "object"
     },
@@ -584,6 +648,36 @@
       },
       "type": "object"
     },
+    "HostReference": {
+      "description": "HostReference is a host:port a container is configured to talk to.",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "Kind is env or nginx.",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scheme": {
+          "type": "string"
+        },
+        "where": {
+          "description": "Where names the setting, e.g. \"SPRING_DATASOURCE_URL\" or \"upstream core in /etc/nginx/nginx.conf\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "where",
+        "host"
+      ],
+      "type": "object"
+    },
     "JournalEntry": {
       "description": "JournalEntry is one journal entry. Message is always redacted.",
       "properties": {
@@ -658,8 +752,55 @@
       ],
       "type": "object"
     },
+    "NetworkAttachment": {
+      "description": "NetworkAttachment is one network a container is connected to.",
+      "properties": {
+        "aliases": {
+          "description": "Aliases are the names other containers on this network can resolve to this one (Compose service name, container name, user aliases).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "gateway": {
+          "type": "string"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "ipv6": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "Observation": {
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.connections"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerConnections"
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -694,6 +835,25 @@
             "properties": {
               "data": {
                 "$ref": "#/$defs/ContainerLogs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.network"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerNetwork"
               }
             }
           }
@@ -785,7 +945,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.events, container.logs, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {
@@ -998,6 +1158,22 @@
         "load",
         "active",
         "sub"
+      ],
+      "type": "object"
+    },
+    "TCPConnection": {
+      "description": "TCPConnection is one established TCP connection, as \"ip:port\" (IPv6 in brackets).",
+      "properties": {
+        "local": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "local",
+        "remote"
       ],
       "type": "object"
     },

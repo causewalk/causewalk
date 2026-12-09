@@ -23,6 +23,10 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 
 `--min-severity` hides findings below a severity in text output (they are counted in the summary; JSON always has all of them).
 
+### `graph` output
+
+`stackdoctor graph` prints, per target, each service with what it depends on, the highest confidence of the link and all its sources; `--evidence` adds why. `-o dot` is Graphviz (`dot -Tsvg`), `-o mermaid` a Mermaid flowchart for Markdown; both leave out services without dependencies and draw high-confidence links solid, others dashed or dotted. `-o json` is the report below, with `edges`.
+
 ## JSON output
 
 `-o json` prints one report object. Its schema is [docs/schema/report.schema.json](schema/report.schema.json) (JSON Schema 2020-12). The schema is generated from the Go types in `internal/model`, and a test fails if it drifts from the code.
@@ -32,7 +36,7 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 | `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
 | `stackdoctor_version`, `generated_at`, `targets` | Run metadata. |
 | `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it) or `systemd` (a failed unit; the real unit name is in `meta.unit`). |
-| `edges` | Dependencies (`from` depends on `to`) with source and confidence (`diagnose` only). |
+| `edges` | Dependencies (`from` depends on `to`) with `source`, `confidence` and `evidence` (`diagnose` and `graph`). Sources: `user`, `label`, `compose_depends_on`, `nginx_upstream` (high); `env_var`, `tcp_observed` (medium); `network` (low, `graph --weak` only). Several edges between the same pair are all listed. |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |
 | `findings` | Detected problems (`diagnose` only). Sorted most severe first. |
 | `gaps` | Capability gaps: what could not be checked and why. |
@@ -46,6 +50,8 @@ Observation kinds:
 | `container.state` | State, exit code, restart count/policy, OOM flag, health with failing streak and last probe output, ports, start error. |
 | `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |
 | `container.events` | Lifecycle events. `since` is the real coverage start; dockerd keeps only its last 256 events, so on busy hosts this is minutes, not the whole window. |
+| `container.network` | Network mode, networks with IP, gateway and aliases, exposed TCP ports, and `references`: hosts the container is configured to reach (`kind` `env` with the variable name, or `nginx` with the directive and file), with scheme and port. Environment values themselves are never included. |
+| `container.connections` | TCP sockets of the container's network namespace at scan time: `listening` ports and `established` connections (`local`, `remote`, at most 500). Only on Linux Docker hosts whose `/proc` StackDoctor can read; otherwise a gap says why. |
 | `host.facts` | Linux host: OS, kernel, CPUs, uptime, load, memory and swap, pressure stall information, real filesystems with space and inodes, listening TCP ports, failed systemd units. A missing section was not collected; a gap says why. `failed_units` is `[]` when none failed and `null` when systemd was not queried. |
 | `host.journal` | Error-level journal entries in the window (at most 200), redacted. `partial` means the SSH user may only read its own entries. |
 

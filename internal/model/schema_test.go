@@ -26,12 +26,14 @@ const schemaFile = "../../docs/schema/report.schema.json"
 
 // payloads maps observation kinds to their payload types.
 var payloads = map[string]reflect.Type{
-	ObsDockerEngine:    reflect.TypeOf(DockerEngine{}),
-	ObsContainerState:  reflect.TypeOf(ContainerState{}),
-	ObsContainerLogs:   reflect.TypeOf(ContainerLogs{}),
-	ObsContainerEvents: reflect.TypeOf(ContainerEvents{}),
-	ObsHostFacts:       reflect.TypeOf(HostFacts{}),
-	ObsHostJournal:     reflect.TypeOf(HostJournal{}),
+	ObsDockerEngine:         reflect.TypeOf(DockerEngine{}),
+	ObsContainerState:       reflect.TypeOf(ContainerState{}),
+	ObsContainerLogs:        reflect.TypeOf(ContainerLogs{}),
+	ObsContainerEvents:      reflect.TypeOf(ContainerEvents{}),
+	ObsHostFacts:            reflect.TypeOf(HostFacts{}),
+	ObsHostJournal:          reflect.TypeOf(HostJournal{}),
+	ObsContainerNetwork:     reflect.TypeOf(ContainerNetwork{}),
+	ObsContainerConnections: reflect.TypeOf(ContainerConnections{}),
 }
 
 // enums lists the closed value sets of string types.

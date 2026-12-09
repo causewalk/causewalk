@@ -3,6 +3,7 @@
 package dockertest
 
 import (
+	"archive/tar"
 	"encoding/binary"
 	"encoding/json"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +33,7 @@ type Daemon struct {
 	logs       map[string][]LogEntry     // by full container id
 	tty        map[string]bool
 	events     []map[string]any
+	files      map[string]map[string]string // by full container id: path → content
 }
 
 // LogEntry is a log line served by the fake daemon.
@@ -65,6 +68,7 @@ func New(t testing.TB) *Daemon {
 		inspect: map[string]map[string]any{},
 		logs:    map[string][]LogEntry{},
 		tty:     map[string]bool{},
+		files:   map[string]map[string]string{},
 	}
 	l, err := net.Listen("unix", d.Socket)
 	if err != nil {
@@ -137,6 +141,8 @@ func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 		d.serveEvents(w, r)
 	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/logs"):
 		d.serveLogs(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/logs"))
+	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/archive"):
+		d.serveArchive(w, strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/archive"), r.URL.Query().Get("path"))
 	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
 		d.mu.Lock()
@@ -277,6 +283,16 @@ type Fixture struct {
 	Ports                   map[string][]map[string]string // "5432/tcp" → [{"HostIp":..,"HostPort":..}]
 	// ProbeOutput overrides the last health probe output; StateError sets State.Error.
 	ProbeOutput, StateError string
+	// Env is Config.Env ("KEY=value"); Exposed lists "8080/tcp" specs.
+	Env, Exposed []string
+	// Networks maps a network name to its endpoint (IPAddress, Gateway, Aliases, DNSNames).
+	Networks map[string]map[string]any
+	// Pid is State.Pid of a running container.
+	Pid int
+	// NetworkMode is HostConfig.NetworkMode (default "bridge").
+	NetworkMode string
+	// Files are served by the archive endpoint: absolute path → content.
+	Files map[string]string
 }
 
 // Add registers the fixture with the daemon.
@@ -290,6 +306,7 @@ func (d *Daemon) Add(f Fixture) {
 		"Status": f.Status, "Running": f.Status == "running", "Restarting": f.Status == "restarting",
 		"OOMKilled": f.OOMKilled, "ExitCode": f.ExitCode, "Error": f.StateError,
 		"StartedAt": "2026-12-09T08:00:00.123456789Z", "FinishedAt": "0001-01-01T00:00:00Z",
+		"Pid": f.Pid,
 	}
 	if f.Health != "" {
 		probe := f.ProbeOutput
@@ -301,15 +318,63 @@ func (d *Daemon) Add(f Fixture) {
 			"Log": []map[string]any{{"ExitCode": 1, "Output": probe}},
 		}
 	}
+	exposed := map[string]any{}
+	for _, e := range f.Exposed {
+		exposed[e] = map[string]any{}
+	}
 	ports := map[string]any{}
 	for k, v := range f.Ports {
 		ports[k] = v
 	}
+	mode := f.NetworkMode
+	if mode == "" {
+		mode = "bridge"
+	}
 	inspect := map[string]any{
 		"Id": id, "Name": "/" + f.Name, "RestartCount": f.Restarts, "State": state,
-		"Config":          map[string]any{"Image": f.Image, "Labels": f.Labels},
-		"HostConfig":      map[string]any{"RestartPolicy": map[string]any{"Name": "unless-stopped"}},
-		"NetworkSettings": map[string]any{"Ports": ports},
+		"Config":          map[string]any{"Image": f.Image, "Labels": f.Labels, "Env": f.Env, "ExposedPorts": exposed},
+		"HostConfig":      map[string]any{"RestartPolicy": map[string]any{"Name": "unless-stopped"}, "NetworkMode": mode},
+		"NetworkSettings": map[string]any{"Ports": ports, "Networks": f.Networks},
 	}
 	d.AddContainer(summary, inspect)
+	if f.Files != nil {
+		d.mu.Lock()
+		d.files[id] = f.Files
+		d.mu.Unlock()
+	}
+}
+
+// serveArchive returns a tar of the files under dir, rooted at its base name
+// like dockerd does ("nginx/nginx.conf" for /etc/nginx).
+func (d *Daemon) serveArchive(w http.ResponseWriter, id, dir string) {
+	d.mu.Lock()
+	full := d.fullID(id)
+	files := d.files[full]
+	d.mu.Unlock()
+	if full == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "No such container: " + id})
+		return
+	}
+	dir = strings.TrimSuffix(dir, "/")
+	var names []string
+	for p := range files {
+		if strings.HasPrefix(p, dir+"/") {
+			names = append(names, p)
+		}
+	}
+	if len(names) == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "Could not find the file " + dir + " in container " + id})
+		return
+	}
+	sort.Strings(names)
+	w.Header().Set("Content-Type", "application/x-tar")
+	w.WriteHeader(http.StatusOK)
+	tw := tar.NewWriter(w)
+	base := filepath.Base(dir)
+	for _, p := range names {
+		body := files[p]
+		_ = tw.WriteHeader(&tar.Header{Name: base + strings.TrimPrefix(p, dir), Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(body))
+	}
+	_ = tw.Close()
 }

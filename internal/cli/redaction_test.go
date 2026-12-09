@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -61,8 +62,14 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 	// A line that also triggers a finding, so the secret would reach evidence.
 	logs = append(logs, dockertest.LogEntry{At: now.Add(-time.Minute), Stream: "stderr",
 		Text: "Error: connect ECONNREFUSED postgres://app:Xy7pQ2vL@db:5432/reporting"})
+	// Every corpus secret is also an environment value: env is read only for
+	// host names and must never reach any output, masked or not.
+	env := []string{"DATABASE_URL=postgres://app:EnvPw9x@leaky-db:5432/app", "CACHE_HOST=leaky-cache"}
+	for i, c := range corpus {
+		env = append(env, fmt.Sprintf("LEAK_%d=%s", i, c.text))
+	}
 	d.Add(dockertest.Fixture{ID: "l1", Name: "leaky-app-1", Image: "acme/app:1", Status: "running", Health: "unhealthy",
-		Labels: labels, ProbeOutput: "mongosh --username admin --password Mg0Flag --eval ping"})
+		Labels: labels, ProbeOutput: "mongosh --username admin --password Mg0Flag --eval ping", Env: env})
 	d.AddLogs("l1", false, logs...)
 	d.Add(dockertest.Fixture{ID: "l2", Name: "leaky-web-1", Image: "nginx:1.27", Status: "exited", ExitCode: 128,
 		Labels:     compose("leaky", "web", "1"),
@@ -79,6 +86,10 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 		{[]string{"diagnose", "--color", "never", "--min-severity", "info"}, true},
 		{[]string{"diagnose", "--color", "always", "--min-severity", "info"}, true},
 		{[]string{"diagnose", "-o", "json"}, true},
+		{[]string{"graph", "--evidence", "--color", "always"}, false},
+		{[]string{"graph", "-o", "json"}, true},
+		{[]string{"graph", "-o", "dot"}, false},
+		{[]string{"graph", "-o", "mermaid"}, false},
 	}
 	for _, run := range runs {
 		args := run.args
@@ -93,7 +104,7 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 				t.Errorf("%v: secret %q leaked", args, c.secret)
 			}
 		}
-		for _, s := range []string{"Xy7pQ2vL", "Mg0Flag", "R3disUrlPw"} {
+		for _, s := range []string{"Xy7pQ2vL", "Mg0Flag", "R3disUrlPw", "EnvPw9x"} {
 			if strings.Contains(all, s) {
 				t.Errorf("%v: secret %q leaked", args, s)
 			}

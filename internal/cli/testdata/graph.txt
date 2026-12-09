@@ -1,0 +1,17 @@
+Target: local
+
+  kfks-backend-1 (spring-boot)
+    → kfks-postgres-1  high  compose_depends_on, env_var
+        backend depends_on postgres (service_healthy)
+        backend SPRING_DATASOURCE_URL points at postgres:5432
+    → kfks-redis-1     high  compose_depends_on, env_var
+        backend depends_on redis (service_started)
+        backend SPRING_DATA_REDIS_HOST points at redis:6379
+
+  kfks-nginx-1 (nginx)
+    → kfks-backend-1  high  compose_depends_on, nginx_upstream
+        nginx depends_on backend (service_started)
+        nginx proxy_pass in /etc/nginx/conf.d/default.conf points at backend:8080
+
+A → B means A depends on B. Confidence: high = declared (depends_on, labels, Nginx upstream),
+medium = inferred from env vars or an open TCP connection, low = shared network only (--weak).

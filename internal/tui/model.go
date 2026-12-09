@@ -22,6 +22,7 @@ const (
 	screenDetail                 // full detail of one service
 	screenLogs                   // all collected logs of one service
 	screenFindings               // the diagnosis, as `stackdoctor diagnose` prints it
+	screenGraph                  // the dependency graph, as `stackdoctor graph --evidence` prints it
 )
 
 // previewLogLines is how many log lines the preview and detail screens show.
@@ -189,6 +190,9 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "D", "d":
 		m.open(screenFindings)
 		return m, nil
+	case "m":
+		m.open(screenGraph)
+		return m, nil
 	}
 
 	if m.screen == screenServices {
@@ -307,6 +311,8 @@ func (m *Model) refreshPage() {
 		_ = report.DiagnoseText(&b, m.report, report.DiagnoseOptions{
 			Now: m.loadedAt, Style: m.opt.Style, RulesChecked: m.opt.RulesChecked,
 		})
+	case screenGraph:
+		_ = report.GraphText(&b, m.report, report.GraphOptions{Style: m.opt.Style, Evidence: true})
 	}
 	m.page = wrap(b.String(), m.width)
 	m.scrollPage(0)
@@ -347,6 +353,8 @@ func (m Model) header() string {
 		title += " · logs"
 	case screenFindings:
 		title += " · diagnosis"
+	case screenGraph:
+		title += " · dependencies"
 	}
 	var parts []string
 	if !m.loadedAt.IsZero() {
@@ -374,7 +382,7 @@ func (m Model) footer() string {
 	var keys string
 	switch m.screen {
 	case screenServices:
-		keys = "↑↓ move · Enter details · l logs · D diagnosis · r rescan · ? help · q quit"
+		keys = "↑↓ move · Enter details · l logs · D diagnosis · m dependencies · r rescan · ? help · q quit"
 	case screenLogs:
 		keys = "↑↓ scroll · Esc back · S services · D diagnosis · ? help · q quit"
 	default:
@@ -456,6 +464,7 @@ func (m Model) helpView() string {
 		{"Enter", "service details: state, dependencies, findings, recent logs"},
 		{"l", "all collected logs of the service"},
 		{"D", "diagnosis: root-cause candidates, as `stackdoctor diagnose` prints them"},
+		{"m", "dependency map: who depends on whom, with source and confidence"},
 		{"S", "services tree"},
 		{"Esc", "back"},
 		{"r", "scan and diagnose again"},

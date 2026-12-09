@@ -1,0 +1,10 @@
+flowchart LR
+  subgraph t0["local"]
+    n0["kfks-backend-1<br/>spring-boot"]
+    n1["kfks-nginx-1<br/>nginx"]
+    n2["kfks-postgres-1<br/>postgres"]
+    n3["kfks-redis-1<br/>redis"]
+  end
+  n0 -->|"compose_depends_on, env_var (high)"| n2
+  n0 -->|"compose_depends_on, env_var (high)"| n3
+  n1 -->|"compose_depends_on, nginx_upstream (high)"| n0

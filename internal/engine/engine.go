@@ -89,6 +89,8 @@ type ScanRequest struct {
 	Window time.Duration
 	// LogTail caps log lines per service (default 500); negative disables logs.
 	LogTail int
+	// WeakEdges adds low-confidence edges from shared Docker networks (Graph only).
+	WeakEdges bool
 }
 
 // Defaults for ScanRequest.
@@ -154,7 +156,30 @@ func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, e
 	if err != nil {
 		return r, err
 	}
-	edges, unresolved := graph.InferDeclared(r.Services)
+	// Weak edges are never used for diagnosis: correlation ignores them anyway.
+	e.inferEdges(&r, graph.Options{})
+	r.Findings = e.diag.Diagnose(diagnostics.Input{Services: r.Services, Observations: r.Observations, Edges: r.Edges})
+	if e.settings.RedactSecrets {
+		redactDerived(&r)
+	}
+	return r, nil
+}
+
+// Graph scans like Scan and infers the dependency graph, without running rules.
+func (e *Engine) Graph(ctx context.Context, req ScanRequest) (model.Report, error) {
+	r, err := e.Scan(ctx, req)
+	if err != nil {
+		return r, err
+	}
+	e.inferEdges(&r, graph.Options{Weak: req.WeakEdges})
+	if e.settings.RedactSecrets {
+		redactDerived(&r)
+	}
+	return r, nil
+}
+
+func (e *Engine) inferEdges(r *model.Report, opt graph.Options) {
+	edges, unresolved := graph.Infer(r.Services, r.Observations, opt)
 	r.Edges = edges
 	for _, u := range unresolved {
 		target, _, _, _ := u.From.Parts()
@@ -163,11 +188,6 @@ func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, e
 			Reason: u.String() + " (not running, scaled to zero, or ambiguous across projects)",
 		})
 	}
-	r.Findings = e.diag.Diagnose(diagnostics.Input{Services: r.Services, Observations: r.Observations, Edges: r.Edges})
-	if e.settings.RedactSecrets {
-		redactDerived(&r)
-	}
-	return r, nil
 }
 
 // redactDerived is a second pass over text derived from already redacted data

@@ -125,7 +125,7 @@ func TestScanJSON(t *testing.T) {
 			t.Errorf("backend service = %+v", svc)
 		}
 	}
-	if r.SchemaVersion != model.SchemaVersion || len(r.Services) != 4 || len(r.Observations) != 1+4*3 || len(r.Errors) != 0 {
+	if r.SchemaVersion != model.SchemaVersion || len(r.Services) != 4 || len(r.Observations) != 1+4*4 || len(r.Errors) != 0 {
 		t.Errorf("report: schema %d, %d services, %d observations, errors %v",
 			r.SchemaVersion, len(r.Services), len(r.Observations), r.Errors)
 	}
