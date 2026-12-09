@@ -1,0 +1,495 @@
+# StackDoctor — Architecture
+
+| | |
+|---|---|
+| Status | Draft v0.1 |
+| Last updated | 2026-12-09 |
+| Language | Go (≥ 1.23) |
+| Related | [PRD.md](PRD.md) · [ROADMAP.md](ROADMAP.md) · [AGENTS.md](AGENTS.md) |
+
+This document describes how StackDoctor is built. The PRD says *what* and *why*; this says *how*. When code and this document disagree, fix one of them in the same PR.
+
+---
+
+## 1. High-level view
+
+```
+ ┌──────────┐   ┌──────────┐   ┌──────────┐
+ │   CLI    │   │   TUI    │   │   MCP    │     ← thin frontends, no business logic
+ │ (cobra)  │   │(bubbletea)│  │ (stdio)  │
+ └────┬─────┘   └────┬─────┘   └────┬─────┘
+      └──────────────┼──────────────┘
+                     ▼
+          ┌──────────────────────┐
+          │   engine (facade)    │   Scan · Diagnose · Graph · Snapshot · Diff · Verify
+          └──────────┬───────────┘
+   ┌─────────────────┼──────────────────────────┐
+   ▼                 ▼                          ▼
+discovery        diagnostics                 snapshot
+(providers)   (rules · detectors ·          (store · diff)
+   │           correlation · recommend)
+   │                 ▲
+   ▼                 │
+ model ◄──── graph ──┘          security (redaction · keyring)
+   ▲
+   │
+connection  (local socket · SSH · docker context · TLS)  ← only layer that touches the network
+```
+
+### Layering rules
+
+1. **Frontends** (`cli`, `tui`, `mcp`) call only `engine`. They format, they don't decide.
+2. **engine** orchestrates; it owns concurrency, timeouts and partial-failure handling.
+3. **providers** talk to targets only through `connection.Executor` / `connection.Dialer`. They never open sockets or spawn processes themselves.
+4. **diagnostics** is pure: input = observations + graph, output = findings. No I/O. This is what makes it testable and deterministic.
+5. **model** has no dependencies on other internal packages.
+
+## 2. Core data model (`internal/model`)
+
+```go
+type Workspace struct {
+    Name         string
+    Environments []Environment
+    Settings     Settings
+}
+
+type Target struct {
+    Name        string
+    Environment string
+    Connection  ConnectionSpec   // local | ssh | docker-context
+    Providers   []string         // enabled providers, empty = auto
+}
+
+type ServiceID string // stable: "<target>/<kind>/<name>", e.g. "prod-app/container/kfks-redis-1"
+
+type Service struct {
+    ID          ServiceID
+    Target      string
+    Name        string           // human name (compose service or container name)
+    Kind        ServiceKind      // container | systemd | process | endpoint
+    Type        string           // postgres | redis | nginx | spring-boot | unknown ...
+    TypeSource  Source           // how Type was determined (image | label | user | heuristic)
+    Project     string           // compose project if any
+    Labels      map[string]string
+    Meta        map[string]any   // provider-specific, redacted
+}
+
+type Observation struct {
+    Service   ServiceID          // or empty for host-level
+    Target    string
+    Provider  string
+    Kind      string             // "container.state", "container.logs", "host.disk", ...
+    At        time.Time
+    Data      any                // typed per Kind (see model/observations.go)
+}
+
+type Edge struct {
+    From, To   ServiceID         // From depends on To
+    Source     EdgeSource        // compose_depends_on | label | env_var | nginx_upstream | network | tcp_observed | user
+    Confidence Confidence        // high | medium | low
+    Evidence   string            // e.g. "REDIS_HOST=redis in backend env"
+}
+
+type Finding struct {
+    ID             string        // deterministic hash(rule, services, window)
+    RuleID         string        // "redis.aof-corruption"
+    Title          string
+    Severity       Severity      // info | warning | error | critical
+    Confidence     Confidence
+    Services       []ServiceID   // directly affected
+    Evidence       []Evidence
+    Recommendation []Step
+    Verification   []Step
+    RootCause      bool          // set by correlation
+    CausedBy       []string      // finding IDs upstream
+    Impacts        []string      // finding IDs downstream
+}
+
+type Evidence struct {
+    Service ServiceID
+    Source  string               // "logs", "state", "events", "config"
+    At      time.Time
+    Text    string               // redacted
+}
+
+type CapabilityGap struct {      // what we could NOT check, and why
+    Target, Provider, Check, Reason string
+}
+```
+
+All model types are JSON-serializable; the JSON form is the public output schema (versioned, `schema_version` at the top of every report).
+
+## 3. Connection layer (`internal/connection`)
+
+The **only** package that reaches the network or spawns processes.
+
+```go
+type Executor interface {
+    // Run executes an allowlisted command. cmd is a key, not a shell string.
+    Run(ctx context.Context, cmd CommandID, args ...string) (Result, error)
+}
+
+type Dialer interface {
+    // DialUnix / DialTCP from the target's point of view (used for Docker API, Postgres, Redis).
+    DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+}
+
+type Conn interface {
+    Executor
+    Dialer
+    Describe() ConnInfo   // "ssh kfks-prod-app (user=deploy)", "unix:///var/run/docker.sock"
+    Close() error
+}
+```
+
+### Implementations
+
+| Impl | Executor | Dialer |
+|---|---|---|
+| `local` | `os/exec` with allowlist | `net.Dial` |
+| `ssh` | `x/crypto/ssh` session per command | SSH channel: `direct-streamlocal@openssh.com` (unix) / `direct-tcpip` (tcp) |
+| `dockerctx` | delegates to `local` or `ssh` based on the context endpoint | same |
+
+### SSH details
+
+- Parse `~/.ssh/config` (`github.com/kevinburke/ssh_config`) for `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`.
+- Auth: `ssh-agent` (`SSH_AUTH_SOCK`) first, then identity files (passphrase prompt via TTY only, never stored).
+- Host keys: `knownhosts` from `x/crypto/ssh/knownhosts`; unknown host → error with the fingerprint and an explicit `--accept-new-host` flag.
+- One SSH connection per target, multiplexed channels; bounded concurrent sessions (default 4).
+
+### Remote Docker access
+
+1. **Preferred:** forward the remote unix socket (`/var/run/docker.sock`, or `DOCKER_HOST` read from the target) over the SSH connection and point the official Go Docker client at that `Dialer`. Structured API, no CLI parsing.
+2. **Fallback:** run allowlisted `docker ... --format '{{json .}}'` commands over SSH when stream-local forwarding is disabled (`AllowStreamLocalForwarding no`).
+3. Permission denied on the socket → `CapabilityGap{Reason: "user not in docker group"}`, continue with Linux provider.
+
+### Command allowlist
+
+Remote commands are defined in one place (`internal/connection/commands.go`) as `CommandID → argv template`. Arguments are validated (no shell metacharacters; `exec` without a shell where possible; on SSH, each arg is quoted with a strict quoter). Examples:
+
+| CommandID | argv |
+|---|---|
+| `proc.meminfo` | `cat /proc/meminfo` |
+| `df` | `df -PkT` |
+| `df.inodes` | `df -Pi` |
+| `ss.listen` | `ss -Htlnp` |
+| `systemctl.failed` | `systemctl list-units --state=failed --no-legend --plain` |
+| `journal.errors` | `journalctl -p err --since <dur> --no-pager -o json` |
+| `ip.route` | `ip -j route` |
+| `getent.hosts` | `getent hosts <name>` |
+
+Adding a command requires review (see AGENTS.md). MCP can never pass a free-form command.
+
+## 4. Providers (`internal/providers/*`)
+
+Providers are compiled in for v0.1–v0.3. The interface is split by responsibility so that a provider can implement only what it needs:
+
+```go
+type Provider interface {
+    Name() string
+    // Applies reports whether this provider is relevant for a target (e.g. docker socket reachable).
+    Applies(ctx context.Context, t Target, c connection.Conn) (bool, []model.CapabilityGap)
+}
+
+type Discoverer interface {
+    Discover(ctx context.Context, t Target, c connection.Conn) ([]model.Service, error)
+}
+
+type Collector interface {
+    Collect(ctx context.Context, t Target, c connection.Conn, svcs []model.Service, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
+}
+
+type EdgeInferrer interface {
+    InferEdges(svcs []model.Service, obs []model.Observation) []model.Edge   // pure
+}
+
+type Detector interface {                                                    // Go-coded diagnostics, pure
+    Detect(in diagnostics.Input) []model.Finding
+}
+```
+
+> This refines the earlier single-interface sketch (`Discover/Collect/Diagnose`). Keeping `Detect` pure and separate from I/O lets us run all diagnostics on recorded observations — the basis for the `testdata/` scenario suite and for snapshot re-diagnosis.
+
+### Built-in providers and their responsibilities
+
+| Provider | Discover | Collect | Edges | Detectors |
+|---|---|---|---|---|
+| `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, stats | `depends_on` (from compose labels / config hash), `stackdoctor.depends-on`, env vars, shared networks | restart loop, OOMKilled, unhealthy, exit code, port conflict |
+| `linux` | systemd units, listening processes | meminfo, loadavg, df, inodes, ss, journal | tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, failed units |
+| `postgres` (v0.3) | — / endpoint | `pg_stat_activity`, locks, settings | — | long query, idle-in-tx, connection exhaustion, lock wait |
+| `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
+| `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |
+
+### Service type classification
+
+Order of precedence (first wins, recorded in `TypeSource`):
+1. `stackdoctor.type` label
+2. user config in `stackdoctor.yaml`
+3. image repository match table (`internal/discovery/images.go`: `postgres`, `redis`, `nginx`, `apache/kafka`, `bitnami/*`, `goharbor/*`, `rabbitmq`, `mongo`, …)
+4. heuristics: exposed ports (5432 → postgres), process name, log signatures
+
+## 5. Discovery & scan pipeline (`internal/engine`, `internal/discovery`)
+
+```
+for each target (parallel, bounded by settings.concurrency):
+    conn := connection.Open(target)                      // timeout: settings.timeout
+    providers := registry.Applicable(target, conn)
+    services  := ∪ p.Discover()
+    obs, gaps := ∪ p.Collect(services)                   // each collector has its own timeout
+    redact(obs)                                          // before anything leaves the engine
+merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
+```
+
+- Failures are values: a `TargetError` or `CapabilityGap` is recorded and the scan continues.
+- Log collection is bounded: default last 500 lines **and** last 30 minutes per container, configurable.
+
+## 6. Dependency graph (`internal/graph`)
+
+- Directed multigraph: `From` depends on `To`. Multiple edges between two nodes are kept (different sources), and collapsed for display with the highest confidence.
+- Confidence by source:
+
+| Source | Confidence |
+|---|---|
+| `user` (yaml), `label` (`stackdoctor.depends-on`) | high |
+| `compose_depends_on`, `nginx_upstream` | high |
+| `env_var` (host/URL resolves to a known service) | medium |
+| `tcp_observed` | medium |
+| `network` (shared Docker network) | low — never used alone for root-cause attribution |
+
+- Env var inference: parse values that look like URLs/DSNs (`jdbc:postgresql://db:5432/x`, `redis://cache:6379`, `amqp://…`) and keys ending in `_HOST`/`_URL`/`_ADDR`; resolve hostnames against compose service names, container names and network aliases.
+- Exports: JSON, DOT (Graphviz), Mermaid, plain text tree.
+
+## 7. Diagnostic engine (`internal/diagnostics`)
+
+```
+Observations + Graph
+      │
+      ▼
+ ┌─────────────┐   ┌──────────────┐
+ │ YAML rules  │   │ Go detectors │      → raw findings (per service)
+ └──────┬──────┘   └──────┬───────┘
+        └────────┬────────┘
+                 ▼
+         Correlation engine             → root-cause candidates + impact chains
+                 ▼
+         Recommendation engine          → ordered safe steps + verification
+                 ▼
+             Report
+```
+
+### 7.1 YAML rule format (`rules/**/*.yaml`)
+
+```yaml
+id: redis.aof-corruption
+version: 1
+name: Redis AOF corruption
+description: Redis cannot load its append-only file and exits on startup.
+severity: critical
+confidence: high
+tags: [redis, persistence, data]
+
+match:
+  service_type: redis               # optional; any of: string | [list]
+  all:                              # all conditions must hold
+    - logs:
+        contains_any:
+          - "Bad file format reading the append only file"
+          - "AOF file is not valid"
+          - "Unrecoverable error: corrupted"
+        within: 30m
+  any:                              # optional; at least one must hold (raises confidence)
+    - state:
+        restart_count: { gte: 3 }
+    - state:
+        status: restarting
+
+role: cause                         # cause | symptom | either — hint for correlation
+
+recommendation:
+  - Stop automatic restarts safely (e.g. set restart policy to "no") so the volume is not touched further.
+  - Back up the Redis data volume before any repair.
+  - Inspect the AOF manifest (appendonlydir/*.manifest).
+  - Validate with `redis-check-aof` on a copy.
+  - Review repair options (truncate vs. restore from RDB) before modifying data.
+verification:
+  - Redis container is running and healthy for ≥ 2 minutes.
+  - Dependent services report healthy.
+references:
+  - https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
+```
+
+Supported matchers in v0.1: `service_type`, `logs.contains_any`, `logs.regex`, `logs.within`, `state.status`, `state.health`, `state.exit_code`, `state.oom_killed`, `state.restart_count` (with `eq/gte/lte`), `events.type`. Anything beyond this → Go detector. The rule schema is versioned and validated at load time and in CI.
+
+Evidence = the matching log lines/state fields, capped at N per finding (default 5), redacted.
+
+### 7.2 Correlation
+
+Input: raw findings, graph, observation timestamps. Algorithm (v0.1 basic, v0.2 full):
+
+1. Build the **failure subgraph**: nodes that have ≥ 1 finding of severity ≥ error.
+2. For each failing node *A*, look at its dependencies *B* (edges with confidence ≥ medium). If *B* is failing and *B*'s first evidence is not later than *A*'s first evidence + tolerance (default 60 s), link `A.CausedBy += B`.
+3. Root-cause candidates = failing nodes with no failing upstream (in-degree 0 in the failure subgraph), plus findings whose rule declares `role: cause` even if upstream is failing.
+4. Symptom recognition: well-known symptom rules (`*.connection-refused`, `http.5xx`, `nginx.bad-gateway`) are demoted when a cause exists upstream.
+5. Rank candidates by: severity, rule confidence, edge confidence along the chain, size of impact (number of downstream affected services).
+6. Emit impact chains: `redis → backend → nginx (502)`.
+
+Correlation never deletes findings; it annotates them. All annotations are explainable in the report ("linked because backend depends on redis via REDIS_HOST (medium) and backend errors began 4 s after redis restarts").
+
+### 7.3 Recommendation engine
+
+- Steps come from the rule/detector; the engine orders them (cause first, then dependents' verification) and de-duplicates.
+- Steps are **text only**; no command is executed. Commands shown to the user are clearly labelled and never destructive without a backup step before them.
+
+## 8. Snapshot & diff (`internal/snapshot`)
+
+- Snapshot = `ScanResult` minus logs (configurable) plus metadata (`name`, `created_at`, `stackdoctor_version`, `schema_version`, target list).
+- Storage: `$XDG_DATA_HOME/stackdoctor/snapshots/<workspace>/<name>.json.zst` (macOS: `~/Library/Application Support/stackdoctor/…`). Always redacted before write.
+- Diff is **semantic**, keyed by `ServiceID`:
+  - added / removed services
+  - image ref & digest
+  - env vars (keys always, values redacted → "changed")
+  - resource limits (memory, CPU, JVM `-Xmx` parsed from env/cmd)
+  - ports, mounts, networks, restart policy, healthcheck
+  - health state, restart count
+  - host facts (disk %, kernel version)
+- Output: text, JSON, Markdown.
+
+`verify`: poll `Scan` + `Diagnose` until all services healthy and no finding ≥ threshold, or timeout → exit 1 with the report.
+
+## 9. Security (`internal/security`)
+
+- **Redaction** runs inside the engine before observations reach any frontend, snapshot or MCP response.
+  - Env var keys matching `(?i)(pass|secret|token|key|credential|auth|private)` → value masked.
+  - URLs/DSNs: userinfo password masked (`postgres://user:****@db`).
+  - Log lines: JWTs, bearer tokens, AWS keys, PEM blocks, generic `password=` patterns.
+  - Redaction is tested with a corpus in `testdata/redaction/`.
+- **Credentials**: `github.com/zalando/go-keyring`; config refers to `keyring://name`.
+- **No writes**: the Docker client wrapper exposes only read methods; a lint check forbids importing mutating Docker APIs outside an explicit future `actions` package.
+- **Telemetry**: none. No network calls except to configured targets.
+
+## 10. Frontends
+
+### CLI (`cmd/stackdoctor`, `internal/cli`)
+
+`spf13/cobra`. Commands:
+
+```
+stackdoctor                       # → TUI if TTY, help otherwise
+stackdoctor scan      [-t T | --env E | --context C] [-o text|json]
+stackdoctor diagnose  [...]       [--min-severity warning] [-o text|json|markdown]
+stackdoctor graph     [...]       [-o text|json|dot|mermaid]
+stackdoctor logs      -t T SERVICE [--since 30m] [--grep re]
+stackdoctor target    add|list|remove|import docker-contexts
+stackdoctor service   add|list|remove
+stackdoctor snapshot  create|list|show|delete
+stackdoctor diff      A B
+stackdoctor verify    [--timeout 180s]
+stackdoctor rules     list|show|validate PATH
+stackdoctor mcp
+stackdoctor tui
+stackdoctor version
+```
+
+Exit codes: `0` ok · `1` findings ≥ `--fail-on` (default `critical`) · `2` usage/config error · `3` connection failure on all targets · `4` internal error.
+
+### TUI (`internal/tui`)
+
+Bubble Tea + Lip Gloss. Views: workspace tree (env → target → services), service detail (state, logs, edges), findings list, graph (ASCII), diff. The TUI holds no logic beyond view state; it calls `engine` asynchronously (`tea.Cmd`).
+
+### MCP (`internal/mcp`)
+
+Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport. Tools map 1:1 to engine methods; inputs are JSON-schema validated; outputs are the same JSON as `-o json`, with log output capped (default 200 lines, `grep` filter supported). No tool executes arbitrary commands or writes anything except snapshots.
+
+## 11. Configuration
+
+- User config: `$XDG_CONFIG_HOME/stackdoctor/config.yaml` (targets added via CLI).
+- Workspace config: `stackdoctor.yaml` discovered by walking up from CWD (like `.git`), or `--config`.
+- Precedence: flags > env (`STACKDOCTOR_*`) > workspace file > user config > defaults.
+- Schema documented in `docs/config.md` and validated with clear errors (line numbers).
+
+## 12. Repository layout
+
+```
+stackdoctor/
+├── cmd/stackdoctor/          # main.go only
+├── internal/
+│   ├── cli/                  # cobra commands → engine
+│   ├── engine/               # orchestration facade
+│   ├── model/                # core types, JSON schema
+│   ├── connection/           # local, ssh, dockerctx, command allowlist
+│   ├── discovery/            # provider registry, type classification
+│   ├── providers/
+│   │   ├── docker/
+│   │   ├── linux/
+│   │   ├── postgres/
+│   │   ├── redis/
+│   │   └── nginx/
+│   ├── graph/
+│   ├── diagnostics/          # rule loader, matcher, correlation, recommendation
+│   ├── snapshot/
+│   ├── security/             # redaction, keyring
+│   ├── config/
+│   ├── report/               # text / json / markdown renderers
+│   ├── tui/
+│   └── mcp/
+├── pkg/sdk/                  # public provider API (stabilised in v0.4)
+├── rules/                    # built-in YAML rules, embedded via go:embed
+├── testdata/
+│   ├── scenarios/            # recorded observations + expected findings (golden)
+│   ├── compose/              # docker-compose stacks that reproduce failures (e2e)
+│   └── redaction/
+├── docs/
+├── AGENTS.md  ARCHITECTURE.md  PRD.md  ROADMAP.md
+├── CONTRIBUTING.md  README.md  LICENSE (Apache-2.0)
+├── Makefile  .golangci.yml  .goreleaser.yaml
+└── go.mod
+```
+
+## 13. Key dependencies
+
+| Purpose | Library |
+|---|---|
+| CLI | `github.com/spf13/cobra` |
+| TUI | `github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles` |
+| Docker | `github.com/docker/docker/client` |
+| SSH | `golang.org/x/crypto/ssh`, `.../knownhosts`, `.../agent`; `github.com/kevinburke/ssh_config` |
+| Postgres | `github.com/jackc/pgx/v5` |
+| Redis | `github.com/redis/go-redis/v9` |
+| Keyring | `github.com/zalando/go-keyring` |
+| MCP | `github.com/modelcontextprotocol/go-sdk` |
+| YAML | `gopkg.in/yaml.v3` (or `github.com/goccy/go-yaml` for line-numbered errors) |
+| Release | GoReleaser, Homebrew tap |
+
+Keep the dependency list short; every new dependency needs a reason in the PR.
+
+## 14. Testing strategy
+
+| Layer | Approach |
+|---|---|
+| Unit | Table-driven tests per package. Diagnostics tested on in-memory observations. |
+| **Scenario (golden)** | `testdata/scenarios/<name>/observations.json` + `expected.json`. Engine runs diagnostics offline and compares findings. Every rule ships with ≥ 1 positive and ≥ 1 negative scenario. |
+| Connection | SSH tested against an in-process `x/crypto/ssh` server; allowlist fuzzed. |
+| E2E (opt-in, `-tags e2e`) | `testdata/compose/<scenario>/docker-compose.yml` reproduces a real failure (corrupt AOF, OOM, port conflict); `stackdoctor diagnose -o json` asserted. Runs in CI on Linux. |
+| Redaction | Corpus of secrets must never appear in any output format. |
+
+`stackdoctor scan --record DIR` writes raw observations for turning real incidents into scenarios (after redaction).
+
+## 15. Future: external plugins (v0.4+)
+
+- External providers as separate binaries speaking JSON-RPC over stdio (`hashicorp/go-plugin` style, but simpler), discovered in `~/.config/stackdoctor/plugins/`.
+- Contract = `pkg/sdk` types serialised as JSON. Connection access is brokered by the host (plugins request allowlisted commands; they never get raw SSH).
+- Community rule registry: git repository of YAML rules, pinned by commit, optionally signed.
+
+## 16. Architecture decisions (ADR log)
+
+| # | Decision | Status |
+|---|---|---|
+| 001 | Go, single static binary | Accepted |
+| 002 | Agentless: SSH + Docker API only | Accepted |
+| 003 | Deterministic rule engine; AI only via MCP | Accepted |
+| 004 | Providers compiled in until v0.4 | Accepted |
+| 005 | Diagnostics are pure functions over observations | Accepted |
+| 006 | Remote Docker via SSH socket forwarding, CLI fallback | Proposed |
+| 007 | Read-only; no mutating actions in MVP | Accepted |
+
+Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

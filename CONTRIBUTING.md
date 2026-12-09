@@ -1,0 +1,43 @@
+# Contributing to StackDoctor
+
+Thanks for helping! StackDoctor is early, so the most valuable contributions right now are **diagnostic rules with real-world failure scenarios** and feedback on the design docs.
+
+## Before you start
+
+1. Read [AGENTS.md](AGENTS.md). Its invariants (read-only, no arbitrary commands, redaction, pure diagnostics) apply to every contribution, human or AI.
+2. Skim [ARCHITECTURE.md](ARCHITECTURE.md) for the part you're touching.
+3. For anything bigger than a rule or a bug fix, open an issue first so we can agree on the approach.
+
+## Development setup
+
+Requirements: Go 1.23+, [golangci-lint](https://golangci-lint.run/) v2, Docker (only for e2e tests).
+
+```bash
+make build   # bin/stackdoctor
+make check   # lint + test + rules: must pass before opening a PR
+make e2e     # optional, needs Docker
+```
+
+## Contributing a diagnostic rule
+
+This is the best first contribution. Follow [AGENTS.md §6](AGENTS.md#6-how-to-add-a-diagnostic-rule-most-common-task):
+
+- One YAML file under `rules/<provider>/`.
+- At least one **positive** and one **negative** scenario under `testdata/scenarios/<rule-id>/`.
+- Use real (redacted) log lines and note the software version they came from.
+- Recommendations must be safe: back up before anything that touches data.
+
+## Pull requests
+
+- Conventional commit titles: `feat(docker): …`, `fix(ssh): …`, `rule(redis): …`, `docs: …`.
+- One logical change per PR; reference the roadmap milestone (e.g. `M1.7`) if there is one.
+- Describe what changed, why, and how you tested it.
+- Never include real hostnames, IPs, credentials or logs from your own infrastructure. Redact everything.
+
+## Reporting security issues
+
+Please do not open public issues for security problems. Until a security policy is published, contact the maintainers privately through the repository's security advisory feature.
+
+## License
+
+By contributing you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).

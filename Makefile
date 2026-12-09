@@ -1,0 +1,43 @@
+BINARY  := stackdoctor
+PKG     := github.com/stackdoctor/stackdoctor
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -s -w \
+	-X $(PKG)/internal/version.Version=$(VERSION) \
+	-X $(PKG)/internal/version.Commit=$(COMMIT) \
+	-X $(PKG)/internal/version.Date=$(DATE)
+
+.PHONY: all build test lint rules e2e golden tidy clean check
+
+all: check build
+
+build: ## Build bin/stackdoctor
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/stackdoctor
+
+test: ## Unit and scenario tests
+	go test -race ./...
+
+lint: ## golangci-lint
+	golangci-lint run
+
+rules: ## Validate built-in rules (validator arrives with M1.5)
+	@if [ -n "$$(find rules -name '*.yaml' 2>/dev/null)" ]; then \
+		go run ./cmd/stackdoctor rules validate rules; \
+	else \
+		echo "rules: no rule files yet, skipping"; \
+	fi
+
+e2e: ## End-to-end tests (needs Docker)
+	go test -tags e2e -count=1 ./test/e2e/...
+
+golden: ## Regenerate golden files; review the diff!
+	UPDATE_GOLDEN=1 go test ./...
+
+tidy:
+	go mod tidy
+
+check: lint test rules ## Everything required before calling a change done
+
+clean:
+	rm -rf bin dist

@@ -1,0 +1,95 @@
+// Package cli wires the cobra command tree. Commands call the engine and format
+// its results; they hold no business logic.
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/stackdoctor/stackdoctor/internal/version"
+)
+
+// Exit codes are part of the public CLI contract (see ARCHITECTURE.md §10).
+const (
+	ExitOK         = 0
+	ExitFindings   = 1
+	ExitUsage      = 2
+	ExitConnection = 3
+	ExitInternal   = 4
+)
+
+// usageError marks errors caused by invalid user input.
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+func (e usageError) Unwrap() error { return e.err }
+
+// NewRootCmd builds the full command tree writing to out and errOut.
+func NewRootCmd(out, errOut io.Writer) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "stackdoctor",
+		Short: "Stop guessing. Start diagnosing.",
+		Long: "Stop guessing. Start diagnosing.\n\n" +
+			"StackDoctor discovers your infrastructure, understands how services depend on\n" +
+			"each other and finds the root cause when something breaks.\n\n" +
+			"It is local-first, agentless and read-only.",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// The TUI becomes the default for interactive terminals in v0.2.
+			return cmd.Help()
+		},
+	}
+	root.SetOut(out)
+	root.SetErr(errOut)
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
+
+	root.AddCommand(newVersionCmd())
+	return root
+}
+
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print version information",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Fprintln(cmd.OutOrStdout(), version.String())
+		},
+	}
+}
+
+// Execute runs the CLI and returns the process exit code.
+func Execute() int {
+	return run(os.Args[1:], os.Stdout, os.Stderr)
+}
+
+func run(args []string, out, errOut io.Writer) int {
+	cmd := NewRootCmd(out, errOut)
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		fmt.Fprintln(errOut, "Error:", err)
+		var ue usageError
+		if errors.As(err, &ue) || isCobraUsageError(err) {
+			return ExitUsage
+		}
+		return ExitInternal
+	}
+	return ExitOK
+}
+
+// isCobraUsageError recognises cobra's own argument/command errors, which are not typed.
+func isCobraUsageError(err error) bool {
+	msg := err.Error()
+	for _, prefix := range []string{"unknown command", "unknown flag", "unknown shorthand flag", "accepts ", "requires "} {
+		if len(msg) >= len(prefix) && msg[:len(prefix)] == prefix {
+			return true
+		}
+	}
+	return false
+}

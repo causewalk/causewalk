@@ -1,0 +1,133 @@
+# StackDoctor — Roadmap
+
+| | |
+|---|---|
+| Status | Draft v0.1 |
+| Last updated | 2026-12-09 |
+| Related | [PRD.md](PRD.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [AGENTS.md](AGENTS.md) |
+
+The full vision is long-term. Each release ships something usable on its own. A milestone is **done** only when its acceptance criteria pass in CI and the docs are updated.
+
+```
+v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent Ready ─► v0.4 Ecosystem
+   setup            scan + diagnose     TUI, graph,         MCP, Postgres,       SDK, registry,
+                    local + SSH         snapshot/diff        Redis, verify        Kubernetes
+```
+
+Progress: **1 / 31 milestones**
+
+---
+
+## v0.0 — Pre-flight
+
+Goal: a repository an agent or contributor can work in productively from day one.
+
+- [ ] **M0.1 Name & identity check** — GitHub org/repo, Homebrew formula name, domain, trademark search for "StackDoctor". Decide before first public push.
+- [x] **M0.2 Repo skeleton** — `go.mod`, layout from ARCHITECTURE §12, `Makefile` (`build`, `test`, `lint`, `e2e`), `.golangci.yml`, Apache-2.0 `LICENSE`, `README.md`, `CONTRIBUTING.md`.
+- [ ] **M0.3 CI** — GitHub Actions: `go test ./...`, `golangci-lint`, rule schema validation, scenario tests; matrix linux/macos.
+- [ ] **M0.4 Core model & JSON schema** — `internal/model` types and `schema_version: 1`.
+
+**Exit criteria:** `make build test lint` green on an empty-but-wired skeleton; `stackdoctor version` works.
+
+---
+
+## v0.1 — Foundation
+
+Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or SSH-reachable Docker host.
+
+- [ ] **M1.1 Local Docker discovery** — auto-detect active Docker context (Linux socket, Docker Desktop, Colima, OrbStack).
+  *AC:* `stackdoctor scan` lists containers with state, health, restarts, exit code, ports on all four setups with zero config.
+- [ ] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `stackdoctor.*` labels.
+  *AC:* scan output grouped per project; type table covers postgres, redis, nginx, kafka, rabbitmq, mongo, harbor, mysql.
+- [ ] **M1.3 Remote SSH connection** — `target add --ssh`, `~/.ssh/config` aliases, agent auth, `known_hosts` enforcement, remote Docker via socket forwarding with CLI fallback.
+  *AC:* `scan -t <alias>` works against a test VM with nothing installed on it; unknown host key is refused with fingerprint shown.
+- [ ] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
+- [ ] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
+- [ ] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
+  *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
+- [ ] **M1.7 Built-in rules (10–15)** — initial set:
+
+  | Rule ID | Detects |
+  |---|---|
+  | `docker.restart-loop` | restart count rising / status restarting |
+  | `docker.oom-killed` | `OOMKilled=true` or exit 137 with OOM event |
+  | `docker.unhealthy` | health status unhealthy, with last probe output |
+  | `docker.exit-nonzero` | exited with non-zero code (not 0/143 on stop) |
+  | `docker.port-conflict` | "port is already allocated" / bind address in use |
+  | `docker.dependency-not-running` | dependency declared but not running |
+  | `redis.aof-corruption` | bad AOF format |
+  | `redis.rdb-load-failure` | RDB load errors |
+  | `postgres.startup-failure` | data dir / permission / version mismatch on start |
+  | `postgres.too-many-connections` | "too many clients already" in logs |
+  | `nginx.upstream-unavailable` | 502/504, "connect() failed … upstream" |
+  | `app.connection-refused` | generic "Connection refused" to a known service host |
+  | `app.dns-resolution-failure` | "UnknownHostException", "no such host", "Name or service not known" |
+  | `spring.bean-creation-failure` | `BeanCreationException` / `APPLICATION FAILED TO START` |
+  | `spring.flyway-failure` | Flyway migration validate/migrate errors |
+
+  *AC:* each rule has ≥ 1 positive and ≥ 1 negative scenario in `testdata/scenarios/`.
+- [ ] **M1.8 Reports** — terminal (colour, no-TTY safe) and `-o json` with documented schema; exit codes; capability gaps section.
+- [ ] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
+- [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
+
+**Exit criteria:** fresh macOS machine → `brew install` → `stackdoctor diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.
+
+---
+
+## v0.2 — Experience
+
+Goal: interactive exploration, multi-host workspaces and change awareness.
+
+- [ ] **M2.1 Bubble Tea TUI** — workspace tree, service detail, logs, findings, keyboard help (`↑↓ Enter D S`).
+- [ ] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
+- [ ] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
+- [ ] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
+- [ ] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
+- [ ] **M2.6 Full correlation** — time-window linking, confidence propagation, explainable link reasons.
+- [ ] **M2.7 Docker context import** — `target import docker-contexts`, `--context`.
+
+**Exit criteria:** a 3-target workspace scanned with `--env test` in parallel; TUI navigates it; `diff before after` shows the PRD §9 story-3 changes.
+
+---
+
+## v0.3 — Agent Ready
+
+Goal: AI agents use StackDoctor safely and efficiently; databases are first-class.
+
+- [ ] **M3.1 MCP server** — `stackdoctor mcp` (stdio), tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. No arbitrary exec. Docs for Claude Code / Codex setup and the data-sharing notice.
+- [ ] **M3.2 PostgreSQL provider** — connection via keyring creds, SSH tunnel; locks, long-running queries, idle-in-transaction, connection exhaustion, replication lag.
+- [ ] **M3.3 Redis provider** — `INFO`, memory limit/evictions, persistence status, auth failures.
+- [ ] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.
+- [ ] **M3.5 CI/CD verification** — `stackdoctor verify --timeout`, `--fail-on`, GitHub Actions example.
+- [ ] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
+
+**Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only StackDoctor tools on the Redis-AOF scenario.
+
+---
+
+## v0.4 — Ecosystem
+
+Goal: others can extend StackDoctor without forking it.
+
+- [ ] **M4.1 External provider SDK** — stable `pkg/sdk`, JSON-RPC stdio plugin protocol, brokered connection access.
+- [ ] **M4.2 Community rule registry** — git-based, pinned, `stackdoctor rules add <repo>`; trust/signing model decided.
+- [ ] **M4.3 Kubernetes integration** — pods, deployments, events, CrashLoopBackOff, image pull errors, probes.
+- [ ] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.
+
+---
+
+## Later / ideas (unscheduled)
+
+- Kafka, RabbitMQ, MySQL, MongoDB providers (good community candidates)
+- Restricted Docker API proxy support (GET-only socket proxy) documented and tested
+- Opt-in, gated remediation actions (backup → act → verify), never default
+- `stackdoctor explain <finding-id>` with links to docs
+- HTML report export
+- Windows targets (community)
+
+## Principles for scheduling
+
+1. Ship the narrowest thing that answers "why is it broken?" before anything that answers "what does it look like?".
+2. Every rule needs scenarios; rules without tests don't merge.
+3. No milestone adds a write/mutating capability.
+4. Prefer a smaller release on time over a bigger one late.

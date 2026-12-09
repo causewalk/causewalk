@@ -1,0 +1,11 @@
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+.DS_Store
+.idea/
+.vscode/
+# Local workspace state and recordings may contain infrastructure details
+.stackdoctor/
+*.local.yaml
