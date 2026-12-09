@@ -294,6 +294,60 @@
       ],
       "type": "object"
     },
+    "Filesystem": {
+      "description": "Filesystem is one mounted filesystem from df. Inode fields are zero when the filesystem does not report inodes (e.g. btrfs).",
+      "properties": {
+        "avail_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "device": {
+          "type": "string"
+        },
+        "inode_use_percent": {
+          "type": "number"
+        },
+        "inodes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inodes_free": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inodes_used": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mount": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "use_percent": {
+          "description": "UsePercent is df's Use%: used / (used + available), so it reaches 100 before the reserved blocks are gone.",
+          "type": "number"
+        },
+        "used_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "device",
+        "mount",
+        "size_bytes",
+        "used_bytes",
+        "avail_bytes",
+        "use_percent"
+      ],
+      "type": "object"
+    },
     "Finding": {
       "description": "Finding is a detected problem. It is a candidate, never a certainty.",
       "properties": {
@@ -375,6 +429,210 @@
         "services",
         "evidence",
         "root_cause"
+      ],
+      "type": "object"
+    },
+    "HostFacts": {
+      "description": "HostFacts describes a Linux host. A nil section was not collected; a capability gap says why.",
+      "properties": {
+        "arch": {
+          "type": "string"
+        },
+        "cpus": {
+          "type": "integer"
+        },
+        "failed_units": {
+          "description": "FailedUnits are systemd units in the failed state; empty when none failed, nil when systemd was not queried.",
+          "items": {
+            "$ref": "#/$defs/SystemdUnit"
+          },
+          "type": "array"
+        },
+        "filesystems": {
+          "description": "Filesystems are real filesystems only (no tmpfs, overlay, proc …).",
+          "items": {
+            "$ref": "#/$defs/Filesystem"
+          },
+          "type": "array"
+        },
+        "kernel": {
+          "description": "e.g. \"Linux 6.8.0-45-generic\"",
+          "type": "string"
+        },
+        "listeners": {
+          "description": "Listeners are listening TCP sockets.",
+          "items": {
+            "$ref": "#/$defs/Listener"
+          },
+          "type": "array"
+        },
+        "load": {
+          "$ref": "#/$defs/HostLoad"
+        },
+        "memory": {
+          "$ref": "#/$defs/HostMemory"
+        },
+        "os": {
+          "description": "PRETTY_NAME from /etc/os-release",
+          "type": "string"
+        },
+        "pressure": {
+          "$ref": "#/$defs/HostPressure"
+        },
+        "uptime_seconds": {
+          "description": "UptimeSeconds is time since boot.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "failed_units"
+      ],
+      "type": "object"
+    },
+    "HostJournal": {
+      "description": "HostJournal holds error-level (priority ≤ 3) journal entries.",
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "Limit is the maximum number of entries requested; Truncated is true when it was reached, so older entries in the window were not read.",
+          "type": "integer"
+        },
+        "partial": {
+          "description": "Partial is true when the user may only read part of the journal (not in the adm or systemd-journal group).",
+          "type": "boolean"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "since",
+        "limit",
+        "entries"
+      ],
+      "type": "object"
+    },
+    "HostLoad": {
+      "description": "HostLoad is the load average from /proc/loadavg.",
+      "properties": {
+        "load1": {
+          "type": "number"
+        },
+        "load15": {
+          "type": "number"
+        },
+        "load5": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "load1",
+        "load5",
+        "load15"
+      ],
+      "type": "object"
+    },
+    "HostMemory": {
+      "description": "HostMemory is from /proc/meminfo, in bytes.",
+      "properties": {
+        "available_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swap_free_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swap_total_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_bytes": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_bytes",
+        "available_bytes",
+        "swap_total_bytes",
+        "swap_free_bytes"
+      ],
+      "type": "object"
+    },
+    "HostPressure": {
+      "description": "HostPressure is Linux pressure stall information (/proc/pressure/*), the share of time tasks were stalled waiting for a resource. Kernel ≥ 4.20.",
+      "properties": {
+        "cpu": {
+          "$ref": "#/$defs/PSI"
+        },
+        "io": {
+          "$ref": "#/$defs/PSI"
+        },
+        "memory": {
+          "$ref": "#/$defs/PSI"
+        }
+      },
+      "type": "object"
+    },
+    "JournalEntry": {
+      "description": "JournalEntry is one journal entry. Message is always redacted.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "identifier": {
+          "description": "SYSLOG_IDENTIFIER, e.g. \"kernel\"",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "priority": {
+          "description": "0 emerg … 3 err",
+          "type": "integer"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "priority",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Listener": {
+      "description": "Listener is a listening TCP socket. Process is empty when the user may not see other users' processes.",
+      "properties": {
+        "address": {
+          "description": "\"0.0.0.0\", \"::\", \"127.0.0.1\" …",
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "process": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "address",
+        "port"
       ],
       "type": "object"
     },
@@ -477,6 +735,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "host.facts"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/HostFacts"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "host.journal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/HostJournal"
+              }
+            }
+          }
         }
       ],
       "description": "Observation is normalized data collected about a target or service at a point in time. Data is kept as raw JSON so that observations recorded from real systems can be replayed byte-for-byte in scenario tests and snapshots. Typed payloads are defined per Kind and decoded with Decode.",
@@ -489,7 +785,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.events, container.logs, container.state, docker.engine. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.events, container.logs, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {
@@ -513,6 +809,38 @@
         "kind",
         "at",
         "data"
+      ],
+      "type": "object"
+    },
+    "PSI": {
+      "description": "PSI holds stall percentages averaged over 10 s, 60 s and 300 s. \"Some\" means at least one task stalled; \"full\" means all non-idle tasks stalled.",
+      "properties": {
+        "full_avg10": {
+          "type": "number"
+        },
+        "full_avg300": {
+          "type": "number"
+        },
+        "full_avg60": {
+          "type": "number"
+        },
+        "some_avg10": {
+          "type": "number"
+        },
+        "some_avg300": {
+          "type": "number"
+        },
+        "some_avg60": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "some_avg10",
+        "some_avg60",
+        "some_avg300",
+        "full_avg10",
+        "full_avg60",
+        "full_avg300"
       ],
       "type": "object"
     },
@@ -606,7 +934,7 @@
     },
     "ServiceID": {
       "description": "ServiceID is a stable identifier: \"<target>/<kind>/<name>\", e.g. \"prod-app/container/kfks-redis-1\".",
-      "pattern": "^[^/]+/(container|systemd|process|endpoint)/.+$",
+      "pattern": "^[^/]+/(container|systemd|process|endpoint|host)/.+$",
       "type": "string"
     },
     "ServiceKind": {
@@ -615,7 +943,8 @@
         "container",
         "systemd",
         "process",
-        "endpoint"
+        "endpoint",
+        "host"
       ],
       "type": "string"
     },
@@ -642,6 +971,33 @@
       },
       "required": [
         "text"
+      ],
+      "type": "object"
+    },
+    "SystemdUnit": {
+      "description": "SystemdUnit is a unit from systemctl list-units.",
+      "properties": {
+        "active": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "load": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "load",
+        "active",
+        "sub"
       ],
       "type": "object"
     },

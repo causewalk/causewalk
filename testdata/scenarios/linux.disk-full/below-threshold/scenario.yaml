@@ -1,0 +1,10 @@
+description: 89% and 72% used is not reported; 90% is the first threshold.
+source: df -PkT on an Ubuntu 24.04 VM (sizes rounded).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      filesystems:
+        - { device: /dev/sda2, type: ext4, mount: /, size_bytes: 105089261568, used_bytes: 75664269312, avail_bytes: 29424992256, use_percent: 72 }
+        - { device: /dev/sdb1, type: xfs, mount: /srv, size_bytes: 536608768000, used_bytes: 477581803520, avail_bytes: 59026964480, use_percent: 89 }
+expect: []

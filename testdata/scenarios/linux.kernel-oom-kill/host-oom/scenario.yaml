@@ -1,0 +1,11 @@
+description: The host ran out of memory and the kernel killed a Java process.
+source: Kernel log format of mm/oom_kill.c (Linux 6.x), PIDs and sizes changed.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    journal:
+      - { at: -12m, identifier: kernel, message: "java invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0" }
+      - { at: -12m, identifier: kernel, message: "oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/system.slice/app.service,task=java,pid=24817,uid=1001" }
+      - { at: -12m, identifier: kernel, message: "Out of memory: Killed process 24817 (java) total-vm:9876543kB, anon-rss:7654321kB, file-rss:0kB, shmem-rss:0kB, UID:1001 pgtables:15360kB oom_score_adj:0" }
+expect:
+  - { service: app1, severity: error, confidence: high }

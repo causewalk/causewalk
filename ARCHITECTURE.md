@@ -185,15 +185,19 @@ Remote commands are defined in one place (`internal/connection/commands.go`) as 
 
 | CommandID | argv |
 |---|---|
-| `docker.dial-stdio` | `docker system dial-stdio` (implemented: Docker fallback over SSH) |
-| `proc.meminfo` | `cat /proc/meminfo` |
-| `df` | `df -PkT` |
-| `df.inodes` | `df -Pi` |
-| `ss.listen` | `ss -Htlnp` |
-| `systemctl.failed` | `systemctl list-units --state=failed --no-legend --plain` |
-| `journal.errors` | `journalctl -p err --since <dur> --no-pager -o json` |
-| `ip.route` | `ip -j route` |
-| `getent.hosts` | `getent hosts <name>` |
+| `docker.dial-stdio` | `docker system dial-stdio` (Docker fallback over SSH) |
+| `linux.uname` | `uname -srm` (also decides whether the linux provider applies) |
+| `linux.os-release` | `cat /etc/os-release` |
+| `linux.nproc` | `nproc` |
+| `linux.uptime`, `linux.loadavg`, `linux.meminfo` | `cat /proc/uptime`, `/proc/loadavg`, `/proc/meminfo` |
+| `linux.pressure` | `grep -H "" /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io` |
+| `linux.df`, `linux.df-inodes` | `df -PkT`, `df -Pi` |
+| `linux.ss-listen` | `ss -Htlnp` |
+| `linux.units-failed` | `systemctl list-units --state=failed --no-legend --plain --no-pager` |
+| `linux.journal-errors` | `journalctl --no-pager -p err -o json --since=-{0}s --lines={1}`; both arguments must be 1–7 digits |
+| planned | `ip -j route`, `getent hosts <name>` |
+
+Arguments are substituted only into `{n}` placeholders and must match a per-argument pattern. Locally argv is executed without a shell; over SSH every word is single-quoted and prefixed with `env LC_ALL=C` so output does not depend on the target's locale. Exit status 127 over SSH means the program is missing (`ErrCommandNotFound` → capability gap). A test keeps the set of programs to read-only tools.
 
 Adding a command requires review (see AGENTS.md). MCP can never pass a free-form command.
 
@@ -234,7 +238,7 @@ type Detector interface {                                                    // 
 | Provider | Discover | Collect | Edges | Detectors |
 |---|---|---|---|---|
 | `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, stats | `depends_on` (from compose labels / config hash), `stackdoctor.depends-on`, env vars, shared networks | restart loop, OOMKilled, unhealthy, exit code, port conflict |
-| `linux` | systemd units, listening processes | meminfo, loadavg, df, inodes, ss, journal | tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, failed units |
+| `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
 | `postgres` (v0.3) | — / endpoint | `pg_stat_activity`, locks, settings | — | long query, idle-in-tx, connection exhaustion, lock wait |
 | `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
 | `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |

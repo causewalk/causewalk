@@ -1,0 +1,11 @@
+description: 85% of inodes used, and a btrfs volume that reports no inode counts; neither is reported.
+source: df -Pi on a mixed ext4/btrfs host (btrfs shows "-" for inodes).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: web1
+    facts:
+      filesystems:
+        - { device: /dev/sda2, type: ext4, mount: /, size_bytes: 52544630784, used_bytes: 21017852313, avail_bytes: 31526778471, use_percent: 40,
+            inodes: 3276800, inodes_used: 2785280, inodes_free: 491520, inode_use_percent: 85 }
+        - { device: /dev/sdb1, type: btrfs, mount: /data, size_bytes: 1099511627776, used_bytes: 109951162777, avail_bytes: 989560464999, use_percent: 10 }
+expect: []

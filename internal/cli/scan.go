@@ -13,6 +13,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
+	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
 	"github.com/stackdoctor/stackdoctor/internal/report"
 	"github.com/stackdoctor/stackdoctor/internal/version"
 )
@@ -34,6 +35,9 @@ type deps struct {
 	sshEnv  func() (connection.SSHEnv, error)
 	// configPath is the user config file holding saved targets.
 	configPath func() (string, error)
+	// hostProviders are the providers besides Docker (linux). Tests leave it
+	// nil so results do not depend on the machine running them.
+	hostProviders func() []discovery.Provider
 }
 
 func defaultDeps() deps {
@@ -42,6 +46,9 @@ func defaultDeps() deps {
 		dockerE: connection.OSDockerEnv,
 		getenv:  os.Getenv,
 		sshEnv:  connection.OSSSHEnv,
+		hostProviders: func() []discovery.Provider {
+			return []discovery.Provider{linux.New(time.Now)}
+		},
 		configPath: func() (string, error) {
 			home, err := os.UserHomeDir()
 			if err != nil {
@@ -152,7 +159,11 @@ func (d deps) providers() ([]discovery.Provider, func(), error) {
 		return nil, nil, err
 	}
 	dp := docker.New(env, d.now)
-	return []discovery.Provider{dp}, func() { dp.Close() }, nil
+	ps := []discovery.Provider{dp}
+	if d.hostProviders != nil {
+		ps = append(ps, d.hostProviders()...)
+	}
+	return ps, func() { dp.Close() }, nil
 }
 
 func newScanCmd(d deps) *cobra.Command {

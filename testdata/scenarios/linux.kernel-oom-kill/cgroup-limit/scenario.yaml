@@ -1,0 +1,9 @@
+description: A container hit its own memory limit; the kernel reports a memory cgroup OOM.
+source: Kernel log format of mm/memcontrol.c (Linux 6.x), PIDs and sizes changed.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    journal:
+      - { at: -3m, identifier: kernel, message: "Memory cgroup out of memory: Killed process 4321 (node) total-vm:1234567kB, anon-rss:523456kB, file-rss:0kB, shmem-rss:0kB, UID:1000 pgtables:2048kB oom_score_adj:0" }
+expect:
+  - { service: app1, severity: error, confidence: high }

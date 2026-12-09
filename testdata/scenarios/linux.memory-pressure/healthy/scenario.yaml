@@ -1,0 +1,10 @@
+description: Plenty of memory available, page cache in use, negligible stalls.
+source: /proc/meminfo and /proc/pressure/memory on an idle Ubuntu host.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      memory: { total_bytes: 33554432000, available_bytes: 20132659200, swap_total_bytes: 2147483648, swap_free_bytes: 2147483648 }
+      pressure:
+        memory: { some_avg10: 0.0, some_avg60: 0.4, some_avg300: 0.2, full_avg10: 0.0, full_avg60: 0.1, full_avg300: 0.0 }
+expect: []

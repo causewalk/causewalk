@@ -29,6 +29,16 @@ type Options struct {
 	// to; "" makes the command fail with DialStdioError.
 	DialStdioSocket string
 	DialStdioError  string
+	// Exec answers other commands, keyed by the exact command line received
+	// (quoted argv, e.g. `'env' 'LC_ALL=C' 'cat' '/proc/loadavg'`). Unknown
+	// commands exit 127 like a missing program.
+	Exec map[string]ExecResult
+}
+
+// ExecResult is a canned command result.
+type ExecResult struct {
+	Stdout, Stderr string
+	Exit           uint32
 }
 
 // Server is a running test SSH server.
@@ -195,13 +205,16 @@ func (s *Server) session(ch ssh.Channel, reqs <-chan *ssh.Request) {
 			} else {
 				code = 1
 			}
-		} else {
-			msg := s.opt.DialStdioError
-			if msg == "" || p.Command != `'docker' 'system' 'dial-stdio'` {
-				msg = "sh: command not allowed in test server"
-			}
-			_, _ = ch.Stderr().Write([]byte(msg + "\n"))
+		} else if r, ok := s.opt.Exec[p.Command]; ok {
+			_, _ = ch.Write([]byte(r.Stdout))
+			_, _ = ch.Stderr().Write([]byte(r.Stderr))
+			code = r.Exit
+		} else if p.Command == `'docker' 'system' 'dial-stdio'` && s.opt.DialStdioError != "" {
+			_, _ = ch.Stderr().Write([]byte(s.opt.DialStdioError + "\n"))
 			code = 1
+		} else {
+			_, _ = ch.Stderr().Write([]byte("sh: 1: command not found\n"))
+			code = 127
 		}
 		status := make([]byte, 4)
 		binary.BigEndian.PutUint32(status, code)

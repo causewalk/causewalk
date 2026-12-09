@@ -30,6 +30,8 @@ var payloads = map[string]reflect.Type{
 	ObsContainerState:  reflect.TypeOf(ContainerState{}),
 	ObsContainerLogs:   reflect.TypeOf(ContainerLogs{}),
 	ObsContainerEvents: reflect.TypeOf(ContainerEvents{}),
+	ObsHostFacts:       reflect.TypeOf(HostFacts{}),
+	ObsHostJournal:     reflect.TypeOf(HostJournal{}),
 }
 
 // enums lists the closed value sets of string types.
@@ -320,6 +322,10 @@ func (g *schemaGen) typeSchema(t reflect.Type) map[string]any {
 		return map[string]any{"type": "integer"}
 	case reflect.Uint16:
 		return map[string]any{"type": "integer", "minimum": 0, "maximum": 65535}
+	case reflect.Uint64:
+		return map[string]any{"type": "integer", "minimum": 0}
+	case reflect.Float64:
+		return map[string]any{"type": "number"}
 	case reflect.Slice:
 		return map[string]any{"type": "array", "items": g.typeSchema(t.Elem())}
 	case reflect.Map:

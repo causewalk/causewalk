@@ -1,0 +1,11 @@
+description: 3% memory available and tasks fully stalled on memory 18% of the time; both signals agree.
+source: /proc/meminfo and /proc/pressure/memory on a host swapping hard (figures rounded).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      memory: { total_bytes: 33554432000, available_bytes: 1006632960, swap_total_bytes: 2147483648, swap_free_bytes: 104857600 }
+      pressure:
+        memory: { some_avg10: 41.5, some_avg60: 35.2, some_avg300: 20.1, full_avg10: 22.0, full_avg60: 18.3, full_avg300: 9.7 }
+expect:
+  - { service: app1, severity: error, confidence: high }

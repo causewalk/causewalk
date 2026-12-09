@@ -1,0 +1,10 @@
+description: Load 18 on 4 CPUs without PSI; load also counts disk waits, so low confidence.
+source: /proc/loadavg on a CentOS 7 host (no /proc/pressure).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: legacy1
+    facts:
+      cpus: 4
+      load: { load1: 19.0, load5: 18.2, load15: 12.0 }
+expect:
+  - { service: legacy1, severity: warning, confidence: low }

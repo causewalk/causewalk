@@ -12,6 +12,7 @@ import (
 
 	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
+	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
 	"github.com/stackdoctor/stackdoctor/rules"
 )
 
@@ -22,7 +23,7 @@ func builtinDiagnostics() (*diagnostics.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules are invalid: %w", err)
 	}
-	return diagnostics.New(rs, docker.Detectors()...)
+	return diagnostics.New(rs, append(docker.Detectors(), linux.Detectors()...)...)
 }
 
 func newRulesCmd() *cobra.Command {

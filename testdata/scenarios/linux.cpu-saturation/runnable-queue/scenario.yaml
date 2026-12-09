@@ -1,0 +1,12 @@
+description: Load 20 on 8 CPUs and tasks wait for a CPU 85% of the time.
+source: /proc/loadavg and /proc/pressure/cpu during a CPU-bound batch job.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      cpus: 8
+      load: { load1: 22.4, load5: 20.1, load15: 14.8 }
+      pressure:
+        cpu: { some_avg10: 88.0, some_avg60: 85.0, some_avg300: 70.0, full_avg10: 0, full_avg60: 0, full_avg300: 0 }
+expect:
+  - { service: app1, severity: error, confidence: high }

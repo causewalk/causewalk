@@ -31,7 +31,7 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 |---|---|
 | `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
 | `stackdoctor_version`, `generated_at`, `targets` | Run metadata. |
-| `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. |
+| `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it) or `systemd` (a failed unit; the real unit name is in `meta.unit`). |
 | `edges` | Dependencies (`from` depends on `to`) with source and confidence (`diagnose` only). |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |
 | `findings` | Detected problems (`diagnose` only). Sorted most severe first. |
@@ -46,6 +46,8 @@ Observation kinds:
 | `container.state` | State, exit code, restart count/policy, OOM flag, health with failing streak and last probe output, ports, start error. |
 | `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |
 | `container.events` | Lifecycle events. `since` is the real coverage start; dockerd keeps only its last 256 events, so on busy hosts this is minutes, not the whole window. |
+| `host.facts` | Linux host: OS, kernel, CPUs, uptime, load, memory and swap, pressure stall information, real filesystems with space and inodes, listening TCP ports, failed systemd units. A missing section was not collected; a gap says why. `failed_units` is `[]` when none failed and `null` when systemd was not queried. |
+| `host.journal` | Error-level journal entries in the window (at most 200), redacted. `partial` means the SSH user may only read its own entries. |
 
 Findings:
 
@@ -53,7 +55,7 @@ Findings:
 - `role` is `cause`, `symptom` or `either`.
 - `root_cause` is set by correlation.
 - `caused_by` and `impacts` are lists of finding IDs. `link_reasons` explains each `caused_by` link.
-- `evidence[].source` is `logs`, `state`, `events` or `graph`. Only `logs` and `events` times say when something happened; other evidence is stamped with the collection time.
+- `evidence[].source` is `logs`, `state`, `events`, `graph` or `metrics` (host measurements). Only `logs` and `events` times say when something happened; other evidence is stamped with the collection time.
 - `recommendation` and `verification` are steps with optional `command`s. StackDoctor never runs them.
 
 ### Compatibility

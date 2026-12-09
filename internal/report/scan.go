@@ -46,6 +46,7 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 		}
 	}
 
+	hosts := hostsByTarget(r)
 	for i, target := range r.Targets {
 		if i > 0 {
 			p.line("")
@@ -55,6 +56,9 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 			if e.Target == target {
 				p.line("  %s %s failed: %s", st.fail(), e.Stage, e.Message)
 			}
+		}
+		if h, ok := hosts[target]; ok {
+			hostBlock(p, h, opt)
 		}
 		if en, ok := engines[target]; ok {
 			p.line("  %s Docker environment detected", st.ok())
@@ -75,7 +79,7 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 
 		var svcs []model.Service
 		for _, s := range r.Services {
-			if s.Target == target {
+			if s.Target == target && s.Kind == model.KindContainer {
 				svcs = append(svcs, s)
 			}
 		}

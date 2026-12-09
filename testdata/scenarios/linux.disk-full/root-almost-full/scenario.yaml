@@ -1,0 +1,11 @@
+description: Root filesystem at 97% (error); the separate data volume is fine.
+source: df -PkT on an Ubuntu 24.04 VM (sizes rounded).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      filesystems:
+        - { device: /dev/sda2, type: ext4, mount: /, size_bytes: 105089261568, used_bytes: 96636764160, avail_bytes: 3221225472, use_percent: 97 }
+        - { device: /dev/sdb1, type: xfs, mount: /srv, size_bytes: 536608768000, used_bytes: 107374182400, avail_bytes: 429234585600, use_percent: 20 }
+expect:
+  - { service: app1, severity: error, confidence: high }

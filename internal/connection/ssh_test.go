@@ -396,3 +396,39 @@ func TestProxyJump(t *testing.T) {
 		t.Errorf("describe %q", c.Describe().Description)
 	}
 }
+
+func TestSSHRun(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	srv := sshtest.Start(t, sshtest.Options{Authorized: h.auth, Exec: map[string]sshtest.ExecResult{
+		`'env' 'LC_ALL=C' 'cat' '/proc/loadavg'`: {Stdout: "0.52 0.61 0.70 1/123 4567\n"},
+		`'env' 'LC_ALL=C' 'grep' '-H' '' '/proc/pressure/cpu' '/proc/pressure/memory' '/proc/pressure/io'`: {
+			Stdout: "/proc/pressure/cpu:some avg10=0.00 avg60=0.00 avg300=0.00 total=1\n", Stderr: "grep: /proc/pressure/io: No such file\n", Exit: 2},
+	}})
+	h.trust(srv.Addr(), srv.HostKey)
+	c, err := connection.DialSSH(ctx(t), "me@"+srv.Addr(), h.opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	res, err := c.Run(ctx(t), connection.CmdLoadavg)
+	if err != nil || res.ExitCode != 0 || string(res.Stdout) != "0.52 0.61 0.70 1/123 4567\n" {
+		t.Fatalf("loadavg: %+v %v", res, err)
+	}
+	res, err = c.Run(ctx(t), connection.CmdPressure)
+	if err != nil || res.ExitCode != 2 || !strings.Contains(string(res.Stderr), "No such file") || len(res.Stdout) == 0 {
+		t.Fatalf("partial success must keep stdout, stderr and exit code: %+v %v", res, err)
+	}
+	if _, err := c.Run(ctx(t), connection.CmdNproc); !errors.Is(err, connection.ErrCommandNotFound) {
+		t.Fatalf("missing program: %v", err)
+	}
+	if _, err := c.Run(ctx(t), connection.CmdJournalErrors, "1; reboot", "5"); err == nil {
+		t.Fatal("bad argument reached the server")
+	}
+	for _, cmd := range srv.Commands() {
+		if strings.Contains(cmd, "reboot") {
+			t.Fatalf("injected command ran: %s", cmd)
+		}
+	}
+}

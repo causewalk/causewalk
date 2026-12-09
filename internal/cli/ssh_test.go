@@ -30,6 +30,12 @@ type sshFixture struct {
 
 func newSSHFixture(t *testing.T, trusted bool) *sshFixture {
 	t.Helper()
+	return newSSHFixtureExec(t, trusted, nil)
+}
+
+// newSSHFixtureExec also answers allowlisted commands (Linux host facts).
+func newSSHFixtureExec(t *testing.T, trusted bool, exec map[string]sshtest.ExecResult) *sshFixture {
+	t.Helper()
 	d := dockertest.New(t)
 	d.Add(dockertest.Fixture{ID: "r1", Name: "shop-api-1", Image: "acme/api:2", Status: "running", Labels: compose("shop", "api", "1")})
 	d.Add(dockertest.Fixture{ID: "r2", Name: "shop-redis-1", Image: "redis:7", Status: "restarting", ExitCode: 1, Restarts: 9,
@@ -50,6 +56,7 @@ func newSSHFixture(t *testing.T, trusted bool) *sshFixture {
 	srv := sshtest.Start(t, sshtest.Options{
 		Authorized: []ssh.PublicKey{signer.PublicKey()},
 		Sockets:    map[string]string{"/var/run/docker.sock": strings.TrimPrefix(d.Host(), "unix://")},
+		Exec:       exec,
 	})
 	host, port, _ := net.SplitHostPort(srv.Addr())
 	write(t, filepath.Join(home, ".ssh", "config"), fmt.Sprintf("Host app\n  HostName %s\n  Port %s\n  User deploy\n", host, port))
@@ -89,7 +96,9 @@ func TestScanOverSSHAlias(t *testing.T) {
 		}
 	}
 	for _, c := range fx.srv.Commands() {
-		t.Errorf("no command may run when socket forwarding works, ran %q", c)
+		if strings.Contains(c, "dial-stdio") {
+			t.Errorf("dial-stdio must not run when socket forwarding works")
+		}
 	}
 
 	// diagnose finds the restart loop on the remote host

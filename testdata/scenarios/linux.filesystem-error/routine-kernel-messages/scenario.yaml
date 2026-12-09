@@ -1,0 +1,9 @@
+description: Routine mount messages and an application's own "I/O error" text are not filesystem errors.
+source: Kernel ext4 mount message (Linux 6.x) and an nginx error line.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: db1
+    journal:
+      - { at: -30m, identifier: kernel, message: "EXT4-fs (sdb1): mounted filesystem 3f2c-uuid r/w with ordered data mode. Quota mode: none." }
+      - { at: -2m, unit: nginx.service, identifier: nginx, message: "upstream prematurely closed connection while reading response header from upstream, I/O error" }
+expect: []

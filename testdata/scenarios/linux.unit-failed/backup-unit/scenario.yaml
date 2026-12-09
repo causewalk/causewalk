@@ -1,0 +1,13 @@
+description: A templated backup unit failed; its journal errors are attached.
+source: systemctl list-units --state=failed and journalctl -o json on a database host.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: db1
+    facts:
+      failed_units:
+        - { name: backup@db.service, load: loaded, active: failed, sub: failed, description: Nightly database backup }
+    journal:
+      - { at: -20m, unit: backup@db.service, identifier: pg_dump, message: "pg_dump: error: connection to server on socket \"/var/run/postgresql/.s.PGSQL.5432\" failed: No such file or directory" }
+      - { at: -20m, unit: backup@db.service, identifier: systemd, message: "backup@db.service: Main process exited, code=exited, status=1/FAILURE" }
+expect:
+  - { service: backup-db.service, severity: error, confidence: high }

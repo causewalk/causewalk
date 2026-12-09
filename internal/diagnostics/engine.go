@@ -50,6 +50,9 @@ type Snapshot struct {
 	State    map[model.ServiceID]Observed[model.ContainerState]
 	Logs     map[model.ServiceID]Observed[model.ContainerLogs]
 	Events   map[model.ServiceID]Observed[model.ContainerEvents]
+	// Host and Journal are keyed by the host service of a Linux target.
+	Host    map[model.ServiceID]Observed[model.HostFacts]
+	Journal map[model.ServiceID]Observed[model.HostJournal]
 }
 
 // Observed is a decoded observation payload with its collection time.
@@ -67,6 +70,8 @@ func NewSnapshot(in Input) *Snapshot {
 		State:    map[model.ServiceID]Observed[model.ContainerState]{},
 		Logs:     map[model.ServiceID]Observed[model.ContainerLogs]{},
 		Events:   map[model.ServiceID]Observed[model.ContainerEvents]{},
+		Host:     map[model.ServiceID]Observed[model.HostFacts]{},
+		Journal:  map[model.ServiceID]Observed[model.HostJournal]{},
 	}
 	for _, o := range in.Observations {
 		if o.Service == "" {
@@ -79,6 +84,10 @@ func NewSnapshot(in Input) *Snapshot {
 			decodeInto(o, s.Logs)
 		case model.ObsContainerEvents:
 			decodeInto(o, s.Events)
+		case model.ObsHostFacts:
+			decodeInto(o, s.Host)
+		case model.ObsHostJournal:
+			decodeInto(o, s.Journal)
 		}
 	}
 	return s

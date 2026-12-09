@@ -1,0 +1,10 @@
+description: No failed units; journal errors from running units alone are not a failed unit.
+source: systemctl list-units --state=failed (empty) and journalctl -o json.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: db1
+    facts:
+      failed_units: []
+    journal:
+      - { at: -5m, unit: ssh.service, identifier: sshd, message: "error: kex_exchange_identification: Connection closed by remote host" }
+expect: []

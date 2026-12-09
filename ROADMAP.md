@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **11 / 31 milestones**
+Progress: **12 / 31 milestones**
 
 ---
 
@@ -92,7 +92,8 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
 - [ ] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
 - [ ] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
 - [ ] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
-- [ ] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
+- [x] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
+  *Done 2026-12-09:* linux provider over local exec and SSH (11 allowlisted read-only commands), `host.facts`/`host.journal` observations, host section in `scan`, detectors `linux.disk-full`, `inode-exhaustion`, `memory-pressure`, `cpu-saturation`, `unit-failed`, `kernel-oom-kill`, `filesystem-error` with scenarios; gaps for missing systemd/ss/PSI and partial journal access. Verified over SSH on a real Ubuntu 24.04 Docker host: pseudo filesystems filtered, no false positives, 40 containers + host within the 10 s target timeout.
 - [ ] **M2.6 Full correlation** — time-window linking, confidence propagation, explainable link reasons.
 - [ ] **M2.7 Docker context import** — `target import docker-contexts`, `--context`.
 

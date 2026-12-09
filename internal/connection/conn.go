@@ -7,8 +7,8 @@ import (
 )
 
 // Dialer opens network connections from the target's point of view.
-// For a local target that is this machine; for SSH targets (M1.3) it will be
-// a channel over the SSH connection.
+// For a local target that is this machine; for SSH targets it is a channel
+// over the SSH connection.
 type Dialer interface {
 	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -22,6 +22,7 @@ type Info struct {
 // Conn is an open connection to a target.
 type Conn interface {
 	Dialer
+	Executor
 	Describe() Info
 	Close() error
 }

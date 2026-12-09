@@ -1,0 +1,11 @@
+description: The PostgreSQL volume is completely full and / is at 91%; one finding, critical.
+source: df -PkT on a database host after WAL growth (sizes rounded).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: db1
+    facts:
+      filesystems:
+        - { device: /dev/sda2, type: ext4, mount: /, size_bytes: 52544630784, used_bytes: 45634027520, avail_bytes: 4513071104, use_percent: 91 }
+        - { device: /dev/sdc1, type: ext4, mount: /var/lib/postgresql, size_bytes: 214748364800, used_bytes: 203847622656, avail_bytes: 0, use_percent: 100 }
+expect:
+  - { service: db1, severity: critical, confidence: high }

@@ -183,6 +183,19 @@ func svcLabel(id model.ServiceID, svcs map[model.ServiceID]model.Service) string
 		return svcName(id, svcs)
 	}
 	label := s.Name
+	switch s.Kind {
+	case model.KindHost:
+		return "host " + s.Name
+	case model.KindSystemd:
+		if u, ok := s.Meta["unit"].(string); ok {
+			label = u
+		}
+		label = "systemd unit " + label
+		if s.Target != "" {
+			label += " · target " + s.Target
+		}
+		return label
+	}
 	if s.Type != "" {
 		label += " (" + s.Type + ")"
 	}

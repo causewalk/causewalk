@@ -1,0 +1,12 @@
+description: ext4 reports errors and remounts read-only after block-device I/O errors.
+source: Kernel log formats of fs/ext4/super.c and block/blk-core.c (Linux 6.x), device names generic.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: db1
+    journal:
+      - { at: -9m, identifier: kernel, message: "I/O error, dev sdb, sector 2099200 op 0x1:(WRITE) flags 0x800 phys_seg 8 prio class 2" }
+      - { at: -9m, identifier: kernel, message: "Buffer I/O error on dev sdb1, logical block 262144, lost async page write" }
+      - { at: -9m, identifier: kernel, message: "EXT4-fs error (device sdb1): ext4_journal_check_start:83: comm postgres: Detected aborted journal" }
+      - { at: -9m, identifier: kernel, message: "EXT4-fs (sdb1): Remounting filesystem read-only" }
+expect:
+  - { service: db1, severity: critical, confidence: high }

@@ -16,6 +16,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/graph"
 	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
+	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
 	"github.com/stackdoctor/stackdoctor/rules"
 )
 
@@ -33,6 +34,7 @@ type scenario struct {
 	Source      string           `yaml:"source"`
 	CollectedAt time.Time        `yaml:"collected_at"`
 	Services    []scenarioSvc    `yaml:"services"`
+	Hosts       []scenarioHost   `yaml:"hosts"`
 	Expect      []expectedResult `yaml:"expect"`
 	RootCauses  []expectedRoot   `yaml:"root_causes"`
 }
@@ -56,6 +58,20 @@ type scenarioSvc struct {
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
 	} `yaml:"events"`
+}
+
+// scenarioHost is a Linux host: facts use the public JSON field names of
+// model.HostFacts; journal entries have relative times.
+type scenarioHost struct {
+	Name    string         `yaml:"name"`
+	Facts   map[string]any `yaml:"facts"`
+	Journal []struct {
+		At         string `yaml:"at"`
+		Priority   int    `yaml:"priority"`
+		Unit       string `yaml:"unit"`
+		Identifier string `yaml:"identifier"`
+		Message    string `yaml:"message"`
+	} `yaml:"journal"`
 }
 
 type scenarioLog struct {
@@ -139,6 +155,47 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			obs(id, model.ObsContainerEvents, e)
 		}
 	}
+	for _, h := range sc.Hosts {
+		hid := linux.HostServiceID(h.Name)
+		in.Services = append(in.Services, model.Service{ID: hid, Target: h.Name, Name: h.Name, Kind: model.KindHost, Type: "linux"})
+		var facts model.HostFacts
+		if h.Facts != nil {
+			b, err := json.Marshal(h.Facts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dec := json.NewDecoder(strings.NewReader(string(b)))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&facts); err != nil {
+				t.Fatalf("host %s facts: %v", h.Name, err)
+			}
+		}
+		for _, u := range facts.FailedUnits {
+			in.Services = append(in.Services, model.Service{ID: linux.UnitServiceID(h.Name, u.Name), Target: h.Name,
+				Name: string(linux.UnitServiceID(h.Name, u.Name))[len(h.Name)+len("/systemd/"):], Kind: model.KindSystemd})
+		}
+		o, err := model.NewObservation(h.Name, "linux", model.ObsHostFacts, hid, sc.CollectedAt, facts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Observations = append(in.Observations, o)
+		if h.Journal != nil {
+			j := model.HostJournal{Since: sc.CollectedAt.Add(-30 * time.Minute), Limit: 200, Entries: []model.JournalEntry{}}
+			for _, e := range h.Journal {
+				prio := e.Priority
+				if prio == 0 {
+					prio = 3
+				}
+				j.Entries = append(j.Entries, model.JournalEntry{At: rel(t, sc.CollectedAt, e.At), Priority: prio,
+					Unit: e.Unit, Identifier: e.Identifier, Message: e.Message})
+			}
+			o, err := model.NewObservation(h.Name, "linux", model.ObsHostJournal, hid, sc.CollectedAt, j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Observations = append(in.Observations, o)
+		}
+	}
 	in.Edges, _ = graph.InferDeclared(in.Services)
 	return in
 }
@@ -167,7 +224,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, docker.Detectors()...)
+	eng, err := diagnostics.New(builtin, append(docker.Detectors(), linux.Detectors()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

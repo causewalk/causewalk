@@ -1,0 +1,11 @@
+description: Load 30 on 8 CPUs but tasks hardly wait for CPU; they are blocked on I/O, which is not CPU saturation.
+source: /proc/loadavg and /proc/pressure/cpu on an NFS client with a hung server.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    facts:
+      cpus: 8
+      load: { load1: 31.0, load5: 30.2, load15: 25.0 }
+      pressure:
+        cpu: { some_avg10: 4.0, some_avg60: 5.1, some_avg300: 3.0, full_avg10: 0, full_avg60: 0, full_avg300: 0 }
+expect: []

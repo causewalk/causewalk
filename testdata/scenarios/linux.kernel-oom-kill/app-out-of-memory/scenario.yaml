@@ -1,0 +1,9 @@
+description: An application reporting its own heap exhaustion, and a unit killed by systemd, are not kernel OOM kills.
+source: JVM OutOfMemoryError text and systemd stop-timeout message.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: app1
+    journal:
+      - { at: -6m, unit: app.service, identifier: java, message: "Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space" }
+      - { at: -5m, unit: app.service, identifier: systemd, message: "app.service: Main process exited, code=killed, status=9/KILL" }
+expect: []

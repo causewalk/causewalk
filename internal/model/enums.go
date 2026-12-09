@@ -84,10 +84,12 @@ const (
 	KindSystemd   ServiceKind = "systemd"
 	KindProcess   ServiceKind = "process"
 	KindEndpoint  ServiceKind = "endpoint"
+	// KindHost is the machine itself; host-level findings (disk, memory) attach to it.
+	KindHost ServiceKind = "host"
 )
 
 // ServiceKinds lists all service kinds.
-var ServiceKinds = []ServiceKind{KindContainer, KindSystemd, KindProcess, KindEndpoint}
+var ServiceKinds = []ServiceKind{KindContainer, KindSystemd, KindProcess, KindEndpoint, KindHost}
 
 // ParseServiceKind parses a service kind.
 func ParseServiceKind(s string) (ServiceKind, error) {

@@ -1,12 +1,17 @@
 package connection
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
 // CommandID names an allowlisted command. Commands are fixed argv, never a
-// shell string; adding one needs review (AGENTS.md §2.2).
+// shell string; adding one needs review (AGENTS.md §2.2). Every command here
+// must be read-only on the target.
 type CommandID string
 
 // Allowlisted commands.
@@ -17,19 +22,99 @@ const (
 	// GET-only Docker client sends. Used when the SSH server refuses socket
 	// forwarding (AllowStreamLocalForwarding no).
 	CmdDockerDialStdio CommandID = "docker.dial-stdio"
+
+	// Linux host facts (provider linux). All read files under /proc or /etc,
+	// or query state; none takes a free-form argument.
+	CmdUname       CommandID = "linux.uname"        // kernel name, release, machine
+	CmdOSRelease   CommandID = "linux.os-release"   // distribution name
+	CmdNproc       CommandID = "linux.nproc"        // online CPUs
+	CmdUptime      CommandID = "linux.uptime"       // /proc/uptime
+	CmdLoadavg     CommandID = "linux.loadavg"      // /proc/loadavg
+	CmdMeminfo     CommandID = "linux.meminfo"      // /proc/meminfo
+	CmdPressure    CommandID = "linux.pressure"     // PSI, kernel ≥ 4.20
+	CmdDf          CommandID = "linux.df"           // disk usage with fs type
+	CmdDfInodes    CommandID = "linux.df-inodes"    // inode usage
+	CmdSSListen    CommandID = "linux.ss-listen"    // listening TCP sockets
+	CmdUnitsFailed CommandID = "linux.units-failed" // failed systemd units
+	// CmdJournalErrors reads error-level journal entries. Args: window in
+	// seconds, max entries; both validated as small integers.
+	CmdJournalErrors CommandID = "linux.journal-errors"
 )
 
-var commands = map[CommandID][]string{
-	CmdDockerDialStdio: {"docker", "system", "dial-stdio"},
+// command is an argv template. "{0}", "{1}" … are replaced by arguments that
+// must match the corresponding pattern; nothing else is substituted.
+type command struct {
+	argv []string
+	args []*regexp.Regexp
 }
 
-// CommandArgv returns the argv for an allowlisted command.
-func CommandArgv(id CommandID) ([]string, error) {
-	argv, ok := commands[id]
+var smallInt = regexp.MustCompile(`^[0-9]{1,7}$`)
+
+var commands = map[CommandID]command{
+	CmdDockerDialStdio: {argv: []string{"docker", "system", "dial-stdio"}},
+
+	CmdUname:       {argv: []string{"uname", "-srm"}},
+	CmdOSRelease:   {argv: []string{"cat", "/etc/os-release"}},
+	CmdNproc:       {argv: []string{"nproc"}},
+	CmdUptime:      {argv: []string{"cat", "/proc/uptime"}},
+	CmdLoadavg:     {argv: []string{"cat", "/proc/loadavg"}},
+	CmdMeminfo:     {argv: []string{"cat", "/proc/meminfo"}},
+	CmdPressure:    {argv: []string{"grep", "-H", "", "/proc/pressure/cpu", "/proc/pressure/memory", "/proc/pressure/io"}},
+	CmdDf:          {argv: []string{"df", "-PkT"}},
+	CmdDfInodes:    {argv: []string{"df", "-Pi"}},
+	CmdSSListen:    {argv: []string{"ss", "-Htlnp"}},
+	CmdUnitsFailed: {argv: []string{"systemctl", "list-units", "--state=failed", "--no-legend", "--plain", "--no-pager"}},
+	CmdJournalErrors: {
+		// No -q: its hint on stderr tells us when the user may only read
+		// part of the journal.
+		argv: []string{"journalctl", "--no-pager", "-p", "err", "-o", "json", "--since=-{0}s", "--lines={1}"},
+		args: []*regexp.Regexp{smallInt, smallInt},
+	},
+}
+
+// CommandArgv returns the argv for an allowlisted command with validated arguments.
+func CommandArgv(id CommandID, args ...string) ([]string, error) {
+	c, ok := commands[id]
 	if !ok {
 		return nil, fmt.Errorf("command %q is not allowlisted", id)
 	}
-	return append([]string(nil), argv...), nil
+	if len(args) != len(c.args) {
+		return nil, fmt.Errorf("command %q takes %d arguments, got %d", id, len(c.args), len(args))
+	}
+	for i, a := range args {
+		if !c.args[i].MatchString(a) {
+			return nil, fmt.Errorf("command %q: argument %d %q is not allowed", id, i, a)
+		}
+	}
+	out := make([]string, len(c.argv))
+	for i, w := range c.argv {
+		for j, a := range args {
+			w = strings.ReplaceAll(w, "{"+strconv.Itoa(j)+"}", a)
+		}
+		out[i] = w
+	}
+	return out, nil
+}
+
+// Result is the outcome of a command that ran. A non-zero exit is not an
+// error: tools like grep or df report partial success that way.
+type Result struct {
+	Stdout   []byte
+	Stderr   []byte
+	ExitCode int
+	// Truncated is true when stdout exceeded MaxOutput.
+	Truncated bool
+}
+
+// MaxOutput caps captured stdout; stderr is capped at 64 KiB.
+const MaxOutput = 4 << 20
+
+// ErrCommandNotFound means the target has no such program.
+var ErrCommandNotFound = errors.New("command not found on target")
+
+// Executor runs allowlisted commands on a target.
+type Executor interface {
+	Run(ctx context.Context, id CommandID, args ...string) (Result, error)
 }
 
 // shellLine quotes argv for the remote shell SSH always runs commands through.
@@ -40,4 +125,23 @@ func shellLine(argv []string) string {
 		q[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 	}
 	return strings.Join(q, " ")
+}
+
+// cappedWriter keeps the first max bytes and records whether more arrived.
+type cappedWriter struct {
+	buf       []byte
+	max       int
+	truncated bool
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	if room := w.max - len(w.buf); room > 0 {
+		w.buf = append(w.buf, p[:min(room, len(p))]...)
+		if len(p) > room {
+			w.truncated = true
+		}
+	} else if len(p) > 0 {
+		w.truncated = true
+	}
+	return len(p), nil
 }

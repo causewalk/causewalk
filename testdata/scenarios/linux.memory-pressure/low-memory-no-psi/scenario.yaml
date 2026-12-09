@@ -1,0 +1,9 @@
+description: 7% available on a kernel without PSI; one signal only, so medium confidence.
+source: /proc/meminfo on a CentOS 7 host (kernel 3.10, no /proc/pressure).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: legacy1
+    facts:
+      memory: { total_bytes: 8589934592, available_bytes: 601295421, swap_total_bytes: 0, swap_free_bytes: 0 }
+expect:
+  - { service: legacy1, severity: warning, confidence: medium }

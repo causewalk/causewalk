@@ -1,0 +1,11 @@
+description: All inodes used by millions of session files while 60% of the space is free.
+source: df -Pi on a PHP host with a full session directory (figures rounded).
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: web1
+    facts:
+      filesystems:
+        - { device: /dev/sda2, type: ext4, mount: /, size_bytes: 52544630784, used_bytes: 21017852313, avail_bytes: 31526778471, use_percent: 40,
+            inodes: 3276800, inodes_used: 3276800, inodes_free: 0, inode_use_percent: 100 }
+expect:
+  - { service: web1, severity: critical, confidence: high }
