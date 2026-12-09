@@ -1,0 +1,133 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/stackdoctor/stackdoctor/internal/connection"
+	"github.com/stackdoctor/stackdoctor/internal/discovery"
+	"github.com/stackdoctor/stackdoctor/internal/engine"
+	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+)
+
+func testDeps(host string) deps {
+	now := func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) }
+	return deps{
+		now: now,
+		dockerE: func() (connection.DockerEnv, error) {
+			return connection.DockerEnv{
+				Getenv: func(k string) string {
+					if k == "DOCKER_HOST" {
+						return host
+					}
+					return ""
+				},
+				Home: "/home/u", FS: fstest.MapFS{},
+			}, nil
+		},
+		engine: func(p []discovery.Provider) *engine.Engine {
+			return engine.New("test", p, engine.WithClock(now))
+		},
+	}
+}
+
+func compose(project, service, number string) map[string]string {
+	return map[string]string{
+		"com.docker.compose.project":          project,
+		"com.docker.compose.service":          service,
+		"com.docker.compose.container-number": number,
+	}
+}
+
+func fakeStack(t *testing.T) *dockertest.Daemon {
+	d := dockertest.New(t)
+	d.Add(dockertest.Fixture{ID: "a1", Name: "kfks-postgres-1", Image: "postgres:18", Status: "running", Health: "healthy",
+		Labels: compose("kfks", "postgres", "1"),
+		Ports:  map[string][]map[string]string{"5432/tcp": {{"HostIp": "0.0.0.0", "HostPort": "5432"}}}})
+	d.Add(dockertest.Fixture{ID: "b2", Name: "kfks-redis-1", Image: "redis:8-alpine", Status: "restarting", Restarts: 7, ExitCode: 1,
+		Labels: compose("kfks", "redis", "1")})
+	backend := compose("kfks", "backend", "2")
+	backend["stackdoctor.type"] = "spring-boot"
+	d.Add(dockertest.Fixture{ID: "c3", Name: "kfks-backend-2", Image: "my-company/backend:1.5.0", Status: "running", Health: "unhealthy",
+		Labels: backend})
+	d.Add(dockertest.Fixture{ID: "d4", Name: "scratchpad", Image: "acme/custom-postgres:1", Status: "exited", ExitCode: 0})
+	return d
+}
+
+func TestScanText(t *testing.T) {
+	t.Parallel()
+	d := fakeStack(t)
+	var out, errOut bytes.Buffer
+	code := runWith([]string{"scan"}, &out, &errOut, testDeps(d.Host()))
+	if code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut.String())
+	}
+	got := out.String()
+	for _, want := range []string{
+		"✓ Docker environment detected",
+		"Connected via: " + d.Host(),
+		"Docker 27.4.0 · Docker Engine - Community (API 1.47, linux/arm64)",
+		"Discovered 4 containers: 1 running, 1 unhealthy, 1 restarting, 1 exited",
+		"Compose project: kfks (3 containers)",
+		"SERVICE", "TYPE",
+		"postgres", "running (1h)", "healthy", "5432→5432/tcp",
+		"redis", "restarting", "7",
+		"backend #2", "spring-boot", "unhealthy",
+		"Standalone containers (1)",
+		"scratchpad", "postgres?", "exited (0)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "Compose project: kfks") > strings.Index(got, "Standalone containers") {
+		t.Errorf("standalone containers should be listed after compose projects:\n%s", got)
+	}
+}
+
+func TestScanJSON(t *testing.T) {
+	t.Parallel()
+	d := fakeStack(t)
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"scan", "-o", "json"}, &out, &errOut, testDeps(d.Host())); code != ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut.String())
+	}
+	var r model.Report
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out.String())
+	}
+	for _, svc := range r.Services {
+		if svc.Name == "kfks-backend-2" && (svc.Type != "spring-boot" || svc.TypeSource != model.TypeFromLabel || svc.ComposeService != "backend") {
+			t.Errorf("backend service = %+v", svc)
+		}
+	}
+	if r.SchemaVersion != model.SchemaVersion || len(r.Services) != 4 || len(r.Observations) != 5 || len(r.Errors) != 0 {
+		t.Errorf("report: schema %d, %d services, %d observations, errors %v",
+			r.SchemaVersion, len(r.Services), len(r.Observations), r.Errors)
+	}
+}
+
+func TestScanDaemonDown(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	code := runWith([]string{"scan"}, &out, &errOut, testDeps("unix:///nonexistent/stackdoctor.sock"))
+	if code != ExitConnection {
+		t.Fatalf("exit %d, want %d", code, ExitConnection)
+	}
+	if !strings.Contains(out.String(), "is Docker running?") {
+		t.Errorf("output should explain the failure:\n%s", out.String())
+	}
+}
+
+func TestScanBadOutput(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"scan", "-o", "yaml"}, &out, &errOut, testDeps("unix:///x")); code != ExitUsage {
+		t.Fatalf("exit %d, want %d", code, ExitUsage)
+	}
+}

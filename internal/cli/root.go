@@ -30,6 +30,10 @@ func (e usageError) Unwrap() error { return e.err }
 
 // NewRootCmd builds the full command tree writing to out and errOut.
 func NewRootCmd(out, errOut io.Writer) *cobra.Command {
+	return newRootCmd(out, errOut, defaultDeps())
+}
+
+func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "stackdoctor",
 		Short: "Stop guessing. Start diagnosing.",
@@ -49,7 +53,7 @@ func NewRootCmd(out, errOut io.Writer) *cobra.Command {
 	root.SetErr(errOut)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 
-	root.AddCommand(newVersionCmd())
+	root.AddCommand(newVersionCmd(), newScanCmd(d))
 	return root
 }
 
@@ -70,10 +74,18 @@ func Execute() int {
 }
 
 func run(args []string, out, errOut io.Writer) int {
-	cmd := NewRootCmd(out, errOut)
+	return runWith(args, out, errOut, defaultDeps())
+}
+
+func runWith(args []string, out, errOut io.Writer, d deps) int {
+	cmd := newRootCmd(out, errOut, d)
 	cmd.SetArgs(args)
 	if err := cmd.Execute(); err != nil {
 		fmt.Fprintln(errOut, "Error:", err)
+		var ee exitError
+		if errors.As(err, &ee) {
+			return ee.code
+		}
 		var ue usageError
 		if errors.As(err, &ue) || isCobraUsageError(err) {
 			return ExitUsage

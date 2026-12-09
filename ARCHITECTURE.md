@@ -192,14 +192,16 @@ Adding a command requires review (see AGENTS.md). MCP can never pass a free-form
 Providers are compiled in for v0.1–v0.3. The interface is split by responsibility so that a provider can implement only what it needs:
 
 ```go
+// internal/discovery/provider.go
 type Provider interface {
     Name() string
     // Applies reports whether this provider is relevant for a target (e.g. docker socket reachable).
-    Applies(ctx context.Context, t Target, c connection.Conn) (bool, []model.CapabilityGap)
+    // A non-nil error means "should apply but cannot connect" → TargetError{stage: connect}.
+    Applies(ctx context.Context, t Target, c connection.Conn) (bool, []model.CapabilityGap, error)
 }
 
 type Discoverer interface {
-    Discover(ctx context.Context, t Target, c connection.Conn) ([]model.Service, error)
+    Discover(ctx context.Context, t Target, c connection.Conn) ([]model.Service, []model.CapabilityGap, error)
 }
 
 type Collector interface {
@@ -232,8 +234,8 @@ type Detector interface {                                                    // 
 Order of precedence (first wins, recorded in `TypeSource`):
 1. `stackdoctor.type` label
 2. user config in `stackdoctor.yaml`
-3. image repository match table (`internal/discovery/images.go`: `postgres`, `redis`, `nginx`, `apache/kafka`, `bitnami/*`, `goharbor/*`, `rabbitmq`, `mongo`, …)
-4. heuristics: exposed ports (5432 → postgres), process name, log signatures
+3. image repository match table (`internal/discovery/classify.go`: `postgres`, `redis`, `nginx`, `apache/kafka`, `bitnami/*`, `goharbor/*`, `rabbitmq`, `mongo`, …), after normalising away registry, tag, digest and `library/`
+4. heuristics: whole-word match in the image name (`acme/custom-postgres` → postgres?), disabled for exporters, backup tools, admin UIs etc.; shown with a `?` in text output. Port/log based heuristics later.
 
 ## 5. Discovery & scan pipeline (`internal/engine`, `internal/discovery`)
 
@@ -371,7 +373,7 @@ Correlation never deletes findings; it annotates them. All annotations are expla
   - Log lines: JWTs, bearer tokens, AWS keys, PEM blocks, generic `password=` patterns.
   - Redaction is tested with a corpus in `testdata/redaction/`.
 - **Credentials**: `github.com/zalando/go-keyring`; config refers to `keyring://name`.
-- **No writes**: the Docker client wrapper exposes only read methods; a lint check forbids importing mutating Docker APIs outside an explicit future `actions` package.
+- **No writes**: the Docker client can only send `GET` requests (a single `do` method hard-codes the method); there is no code path that could start, stop or modify a container. Tests assert that the fake daemon only ever sees `GET`.
 - **Telemetry**: none. No network calls except to configured targets.
 
 ## 10. Frontends
@@ -458,7 +460,7 @@ stackdoctor/
 |---|---|
 | CLI | `github.com/spf13/cobra` |
 | TUI | `github.com/charmbracelet/bubbletea`, `lipgloss`, `bubbles` |
-| Docker | `github.com/docker/docker/client` |
+| Docker | Own minimal GET-only Engine API client (`internal/providers/docker/client.go`), see ADR-008 |
 | SSH | `golang.org/x/crypto/ssh`, `.../knownhosts`, `.../agent`; `github.com/kevinburke/ssh_config` |
 | Postgres | `github.com/jackc/pgx/v5` |
 | Redis | `github.com/redis/go-redis/v9` |
@@ -498,5 +500,6 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | 005 | Diagnostics are pure functions over observations | Accepted |
 | 006 | Remote Docker via SSH socket forwarding, CLI fallback | Proposed |
 | 007 | Read-only; no mutating actions in MVP | Accepted |
+| 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. | Accepted |
 
 Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

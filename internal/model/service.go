@@ -57,11 +57,13 @@ type Service struct {
 	Name   string      `json:"name"`
 	Kind   ServiceKind `json:"kind"`
 	// Type is the technology, e.g. "postgres", "redis", "spring-boot" or "unknown".
-	Type       string            `json:"type"`
-	TypeSource TypeSource        `json:"type_source"`
-	Project    string            `json:"project,omitempty"`
-	Image      string            `json:"image,omitempty"`
-	Labels     map[string]string `json:"labels,omitempty"`
+	Type       string     `json:"type"`
+	TypeSource TypeSource `json:"type_source"`
+	// Project and ComposeService come from Docker Compose labels, when present.
+	Project        string            `json:"project,omitempty"`
+	ComposeService string            `json:"compose_service,omitempty"`
+	Image          string            `json:"image,omitempty"`
+	Labels         map[string]string `json:"labels,omitempty"`
 	// Meta holds provider-specific details. Always redacted before output.
 	Meta map[string]any `json:"meta,omitempty"`
 }

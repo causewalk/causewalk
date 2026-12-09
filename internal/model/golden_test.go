@@ -34,12 +34,12 @@ func exampleReport(t *testing.T) Report {
 	r.Services = []Service{
 		{
 			ID: redis, Target: "prod-app", Name: "redis", Kind: KindContainer,
-			Type: "redis", TypeSource: TypeFromImage, Project: "kfks", Image: "redis:8-alpine",
+			Type: "redis", TypeSource: TypeFromImage, Project: "kfks", ComposeService: "redis", Image: "redis:8-alpine",
 			Labels: map[string]string{"com.docker.compose.project": "kfks", "com.docker.compose.service": "redis"},
 		},
 		{
 			ID: backend, Target: "prod-app", Name: "backend", Kind: KindContainer,
-			Type: "spring-boot", TypeSource: TypeFromLabel, Project: "kfks", Image: "my-company/backend:1.5.0",
+			Type: "spring-boot", TypeSource: TypeFromLabel, Project: "kfks", ComposeService: "backend", Image: "my-company/backend:1.5.0",
 			Labels: map[string]string{"stackdoctor.type": "spring-boot"},
 			Meta:   map[string]any{"env": map[string]any{"REDIS_HOST": "redis", "REDIS_PASSWORD": "****"}},
 		},

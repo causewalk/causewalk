@@ -15,6 +15,7 @@
       "type": "redis",
       "type_source": "image",
       "project": "kfks",
+      "compose_service": "redis",
       "image": "redis:8-alpine",
       "labels": {
         "com.docker.compose.project": "kfks",
@@ -29,6 +30,7 @@
       "type": "spring-boot",
       "type_source": "label",
       "project": "kfks",
+      "compose_service": "backend",
       "image": "my-company/backend:1.5.0",
       "labels": {
         "stackdoctor.type": "spring-boot"
