@@ -1,0 +1,28 @@
+description: >
+  Two unrelated problems in different projects. The shop API's connection errors
+  are explained by its unhealthy database (state-only evidence has no start time,
+  so it does not block the link). The blog worker's restart loop has no visible
+  cause: it is reported as an unexplained symptom, not as a root cause, and it is
+  never linked to the other project.
+source: Synthetic.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: shop-api-1
+    type: node
+    project: shop
+    compose_service: api
+    labels: { com.docker.compose.depends_on: "db:service_started:false" }
+    logs:
+      - { at: -14m, stream: stderr, text: "Error: connect ECONNREFUSED 172.20.0.2:5432" }
+  - name: shop-db-1
+    type: postgres
+    project: shop
+    compose_service: db
+    state: { status: running, running: true, health: unhealthy }
+  - name: blog-worker-1
+    type: python
+    project: blog
+    compose_service: worker
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 8 }
+root_causes:
+  - { rule: docker.unhealthy, service: shop-db-1, impacts: [shop-api-1] }

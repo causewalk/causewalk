@@ -1,0 +1,10 @@
+description: A connection error from startup 25 minutes ago (dependency was slower to boot) is outside the 15m window.
+source: Synthetic.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    logs:
+      - { at: -25m, stream: stderr, text: "Error: connect ECONNREFUSED 172.18.0.5:5432" }
+      - { at: -24m, text: "Server listening on :3000" }
+expect: []

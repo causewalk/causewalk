@@ -1,0 +1,10 @@
+description: Node.js service failing to reach Postgres.
+source: Node.js net error format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    logs:
+      - { at: -30s, stream: stderr, text: "Error: connect ECONNREFUSED 172.18.0.5:5432" }
+expect:
+  - { service: api, severity: error, confidence: medium }

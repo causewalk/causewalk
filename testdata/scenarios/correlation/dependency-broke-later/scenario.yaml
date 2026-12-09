@@ -1,0 +1,23 @@
+description: >
+  The API logged connection errors 20 minutes ago (it booted before its cache
+  was up); the cache's AOF corruption was logged only 2 minutes ago. The cache
+  cannot have caused the old errors, so they stay unexplained.
+source: Synthetic; Redis 7.2 message text.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: app-api-1
+    type: node
+    project: app
+    compose_service: api
+    labels: { stackdoctor.depends-on: "cache" }
+    logs:
+      - { at: -14m, stream: stderr, text: "Error: connect ECONNREFUSED 172.21.0.3:6379" }
+  - name: app-cache-1
+    type: redis
+    project: app
+    compose_service: cache
+    state: { status: exited, running: false, exit_code: 1, restart_count: 0 }
+    logs:
+      - { at: -2m, text: "1:M 09 Dec 2026 08:58:00.001 # Bad file format reading the append only file appendonly.aof.2.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>" }
+root_causes:
+  - { rule: redis.aof-corruption, service: app-cache-1, impacts: [] }

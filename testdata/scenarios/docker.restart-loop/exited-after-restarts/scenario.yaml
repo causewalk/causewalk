@@ -1,0 +1,9 @@
+description: on-failure:5 policy gave up; the container is exited after several failed restarts (the Harbor/kafka pattern seen on a real server).
+source: docker inspect, restart policy on-failure with max retries.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: kafka
+    type: kafka
+    state: { status: exited, running: false, exit_code: 1, restart_count: 5, restart_policy: on-failure }
+expect:
+  - { service: kafka, severity: error, confidence: high }

@@ -111,8 +111,9 @@ func (e *Engine) Rules() []*Rule { return e.rules }
 // Detectors returns the registered detectors.
 func (e *Engine) Detectors() []Detector { return e.detectors }
 
-// Diagnose runs every rule against every service and every detector once.
-// The result is deterministic: sorted by severity (desc), rule id, services.
+// Diagnose runs every rule against every service and every detector once, then
+// correlates the findings along in.Edges. The result is deterministic: sorted by
+// severity (desc), rule id, services.
 func (e *Engine) Diagnose(in Input) []model.Finding {
 	snap := NewSnapshot(in)
 	var out []model.Finding
@@ -127,7 +128,7 @@ func (e *Engine) Diagnose(in Input) []model.Finding {
 		out = append(out, d.Detect(snap)...)
 	}
 	SortFindings(out)
-	return out
+	return Correlate(out, in.Edges)
 }
 
 // SortFindings orders findings deterministically: most severe first.

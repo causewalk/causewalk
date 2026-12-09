@@ -1,0 +1,31 @@
+id: app.connection-refused
+version: 1
+name: Connections to a dependency refused
+description: >
+  The service logs connection refused / unreachable errors, meaning a service it
+  talks to is down, restarting or not listening. The failing dependency is the
+  likely cause, not this service.
+severity: error
+confidence: medium
+role: symptom
+tags: [network, dependency]
+
+match:
+  all:
+    - logs:
+        within: 15m
+        ignore_case: true
+        regex:
+          - 'connection refused'
+          - 'ECONNREFUSED'
+          - 'could not connect to (server|redis|database)'
+          - 'Unable to connect to Redis'
+          - 'Connection to [^ ]+ refused'
+          - 'no route to host'
+
+recommendation:
+  - Find the host and port in the error lines and identify which service they belong to.
+  - Check that service's state and logs first; it is the likely cause.
+  - If the dependency is healthy, check the address and port this service is configured with and the Docker network both are on.
+verification:
+  - No new connection errors in this service's logs for 5 minutes.

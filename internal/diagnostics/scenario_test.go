@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
+	"github.com/stackdoctor/stackdoctor/internal/graph"
 	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/rules"
 )
@@ -21,6 +22,9 @@ import (
 // A case is positive when it expects findings and negative when expect is empty.
 // Only findings of the scenario's own rule are compared, so adding rules never
 // breaks other rules' scenarios.
+//
+// testdata/scenarios/correlation/<case>/ runs all rules plus edge inference and
+// compares root causes and their impact chains instead (root_causes:).
 const scenarioRoot = "../../testdata/scenarios"
 
 type scenario struct {
@@ -29,14 +33,24 @@ type scenario struct {
 	CollectedAt time.Time        `yaml:"collected_at"`
 	Services    []scenarioSvc    `yaml:"services"`
 	Expect      []expectedResult `yaml:"expect"`
+	RootCauses  []expectedRoot   `yaml:"root_causes"`
+}
+
+type expectedRoot struct {
+	Rule    string   `yaml:"rule"`
+	Service string   `yaml:"service"`
+	Impacts []string `yaml:"impacts"` // impact chain after the root's own service, in order
 }
 
 type scenarioSvc struct {
-	Name   string         `yaml:"name"`
-	Type   string         `yaml:"type"`
-	State  map[string]any `yaml:"state"`
-	Logs   []scenarioLog  `yaml:"logs"`
-	Events *struct {
+	Name           string            `yaml:"name"`
+	Type           string            `yaml:"type"`
+	Project        string            `yaml:"project"`
+	ComposeService string            `yaml:"compose_service"`
+	Labels         map[string]string `yaml:"labels"`
+	State          map[string]any    `yaml:"state"`
+	Logs           []scenarioLog     `yaml:"logs"`
+	Events         *struct {
 		Since     string          `yaml:"since"`
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
@@ -89,6 +103,7 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 		id := model.MustServiceID(target, model.KindContainer, s.Name)
 		in.Services = append(in.Services, model.Service{
 			ID: id, Target: target, Name: s.Name, Kind: model.KindContainer, Type: s.Type, TypeSource: model.TypeFromImage,
+			Project: s.Project, ComposeService: s.ComposeService, Labels: s.Labels,
 		})
 		if s.State != nil {
 			// YAML → JSON → model type, so scenarios use the public JSON field names.
@@ -123,6 +138,7 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			obs(id, model.ObsContainerEvents, e)
 		}
 	}
+	in.Edges, _ = graph.InferDeclared(in.Services)
 	return in
 }
 
@@ -164,6 +180,13 @@ func TestScenarios(t *testing.T) {
 		ruleID := filepath.Base(filepath.Dir(filepath.Dir(f)))
 		caseName := filepath.Base(filepath.Dir(f))
 		sc := loadScenario(t, f)
+		if ruleID == correlationDir {
+			t.Run(ruleID+"/"+caseName, func(t *testing.T) { checkCorrelation(t, eng, sc) })
+			continue
+		}
+		if len(sc.RootCauses) > 0 {
+			t.Errorf("%s: root_causes is only for %s/ scenarios", f, correlationDir)
+		}
 		if len(sc.Expect) > 0 {
 			positive[ruleID]++
 		} else {
@@ -204,6 +227,39 @@ func TestScenarios(t *testing.T) {
 		if !hasRule(builtin, id) {
 			t.Errorf("scenarios for unknown rule %s", id)
 		}
+	}
+}
+
+const correlationDir = "correlation"
+
+func checkCorrelation(t *testing.T, eng *diagnostics.Engine, sc scenario) {
+	t.Helper()
+	if len(sc.Expect) > 0 {
+		t.Fatal("correlation scenarios use root_causes, not expect")
+	}
+	all := eng.Diagnose(sc.input(t))
+	var got, want []string
+	for _, root := range diagnostics.RankRootCauses(all) {
+		chain := diagnostics.ImpactChain(root, all)
+		var names []string
+		for _, id := range chain[1:] {
+			_, _, n, _ := id.Parts()
+			names = append(names, n)
+		}
+		_, _, svc, _ := root.Services[0].Parts()
+		got = append(got, fmt.Sprintf("%s@%s → [%s]", root.RuleID, svc, strings.Join(names, " ")))
+	}
+	for _, r := range sc.RootCauses {
+		want = append(want, fmt.Sprintf("%s@%s → [%s]", r.Rule, r.Service, strings.Join(r.Impacts, " ")))
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		var all2 []string
+		for _, f := range all {
+			_, _, n, _ := f.Services[0].Parts()
+			all2 = append(all2, fmt.Sprintf("%s@%s root=%t caused_by=%v", f.RuleID, n, f.RootCause, f.CausedBy))
+		}
+		t.Errorf("%s\nroot causes (ranked):\n  %s\nwant:\n  %s\nall findings:\n  %s", sc.Description,
+			strings.Join(got, "\n  "), strings.Join(want, "\n  "), strings.Join(all2, "\n  "))
 	}
 }
 

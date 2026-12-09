@@ -1,0 +1,8 @@
+description: Docker keeps the last health status after the container stops; that is not a failing health check.
+source: Seen on a real server (stale "starting"/"unhealthy" on exited containers).
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: scratchpad
+    type: python
+    state: { status: exited, running: false, exit_code: 0, health: unhealthy }
+expect: []

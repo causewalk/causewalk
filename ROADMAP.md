@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **6 / 31 milestones**
+Progress: **7 / 31 milestones**
 
 ---
 
@@ -47,8 +47,9 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *Verified 2026-12-09* on the real server: logs from 40 containers (3699 lines in 2 h, no gaps). Events revealed that dockerd's 256-event replay buffer is flooded by healthcheck `exec_*` events (248 in the buffer, all exec), so a 2 h window is really a few minutes; observations now report their actual coverage. Restart/OOM history must come from container state, not events.
 - [x] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
   *Done 2026-12-09:* strict parser with file/line errors, logs/state/events matchers, `any` as corroboration, Go `Detector` interface, `rules list|show|validate`, scenario harness enforcing positive + negative cases. First rule `redis.aof-corruption` shipped (counts toward M1.7).
-- [ ] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
+- [x] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
+  *Done 2026-12-09:* `testdata/scenarios/correlation/redis-aof-chain` and the CLI test report `redis.aof-corruption` as the only root cause with impact `redis → backend → nginx`. `stackdoctor diagnose` (text/json, `--min-severity`, `--fail-on`) ships with it. Rules so far: `redis.aof-corruption`, `docker.restart-loop`, `docker.unhealthy`, `app.connection-refused` (4/15 of M1.7).
 - [ ] **M1.7 Built-in rules (10–15)** — initial set:
 
   | Rule ID | Detects |

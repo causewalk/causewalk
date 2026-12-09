@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
+	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/model"
 )
@@ -142,5 +143,80 @@ func TestScanRedactsEverything(t *testing.T) {
 	}
 	if len(r.Observations) != 1 {
 		t.Errorf("unparseable observation must be dropped, got %d observations", len(r.Observations))
+	}
+}
+
+// depProvider: "api" declares a dependency on "db" (found) and "ghost" (missing),
+// and logs a connection error that contains a secret.
+type depProvider struct{}
+
+func (depProvider) Name() string { return "dep" }
+
+func (depProvider) Applies(context.Context, model.Target, connection.Conn) (bool, []model.CapabilityGap, error) {
+	return true, nil, nil
+}
+
+func (depProvider) Discover(_ context.Context, t model.Target, _ connection.Conn) ([]model.Service, []model.CapabilityGap, error) {
+	mk := func(name string, labels map[string]string) model.Service {
+		return model.Service{ID: model.MustServiceID(t.Name, model.KindContainer, name), Target: t.Name, Name: name,
+			Kind: model.KindContainer, Type: "node", Labels: labels}
+	}
+	return []model.Service{mk("api", map[string]string{"stackdoctor.depends-on": "db,ghost"}), mk("db", nil)}, nil, nil
+}
+
+func (depProvider) Collect(_ context.Context, t model.Target, _ connection.Conn, svcs []model.Service, _ discovery.CollectOptions) ([]model.Observation, []model.CapabilityGap, error) {
+	o, err := model.NewObservation(t.Name, "dep", model.ObsContainerLogs, svcs[0].ID, time.Unix(100, 0), model.ContainerLogs{
+		Lines: []model.LogLine{{Stream: "stderr", Text: "connect ECONNREFUSED postgres://app:hunter2@db:5432"}},
+	})
+	return []model.Observation{o}, nil, err
+}
+
+func testDiag(t *testing.T) *diagnostics.Engine {
+	t.Helper()
+	r, err := diagnostics.ParseRule("t.yaml", []byte(`
+id: app.connection-refused
+version: 1
+name: Refused
+severity: error
+confidence: medium
+role: symptom
+match: { all: [ { logs: { regex: 'ECONNREFUSED' } } ] }
+recommendation: [Check the dependency.]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := diagnostics.New([]*diagnostics.Rule{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestDiagnose(t *testing.T) {
+	t.Parallel()
+	if _, err := New("test", nil).Diagnose(context.Background(), ScanRequest{}); err == nil {
+		t.Error("Diagnose without a rule engine must fail")
+	}
+	e := New("test", []discovery.Provider{depProvider{}}, WithDiagnostics(testDiag(t)))
+	if e.RuleCount() != 1 {
+		t.Errorf("rule count = %d", e.RuleCount())
+	}
+	r, err := e.Diagnose(context.Background(), ScanRequest{Targets: []model.Target{localTarget("a")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Edges) != 1 || r.Edges[0].To != "a/container/db" {
+		t.Errorf("edges = %+v", r.Edges)
+	}
+	if len(r.Gaps) != 1 || r.Gaps[0].Target != "a" || !strings.Contains(r.Gaps[0].Reason, `"ghost" not found`) {
+		t.Errorf("gaps = %+v", r.Gaps)
+	}
+	if len(r.Findings) != 1 || r.Findings[0].RootCause {
+		t.Errorf("a symptom with no failing dependency is reported but is not a root cause: %+v", r.Findings)
+	}
+	out, _ := json.Marshal(r)
+	if strings.Contains(string(out), "hunter2") {
+		t.Fatalf("findings were built from unredacted data: %s", out)
 	}
 }

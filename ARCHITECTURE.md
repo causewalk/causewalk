@@ -268,6 +268,10 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 | `tcp_observed` | medium |
 | `network` (shared Docker network) | low — never used alone for root-cause attribution |
 
+- Declared edges (v0.1, `graph.InferDeclared`):
+  - `com.docker.compose.depends_on` — written by Compose v2 on every container as `service:condition:restart,...`.
+  - `stackdoctor.depends-on` — user label, comma-separated names.
+  - Names resolve on the same target: same Compose project first, then a Compose service name unique to one project, then a container name. A service with several replicas yields one edge per replica. A name that is missing or shared by several projects is never guessed: it is reported as a capability gap (`graph`/`dependency`).
 - Env var inference: parse values that look like URLs/DSNs (`jdbc:postgresql://db:5432/x`, `redis://cache:6379`, `amqp://…`) and keys ending in `_HOST`/`_URL`/`_ADDR`; resolve hostnames against compose service names, container names and network aliases.
 - Exports: JSON, DOT (Graphviz), Mermaid, plain text tree.
 
@@ -350,14 +354,13 @@ Evidence = the matching log lines/state fields, capped at N per finding (default
 
 ### 7.2 Correlation
 
-Input: raw findings, graph, observation timestamps. Algorithm (v0.1 basic, v0.2 full):
+Input: raw findings, edges, evidence timestamps. Implemented in `diagnostics.Correlate` (v0.1); the v0.2 items are marked.
 
-1. Build the **failure subgraph**: nodes that have ≥ 1 finding of severity ≥ error.
-2. For each failing node *A*, look at its dependencies *B* (edges with confidence ≥ medium). If *B* is failing and *B*'s first evidence is not later than *A*'s first evidence + tolerance (default 60 s), link `A.CausedBy += B`.
-3. Root-cause candidates = failing nodes with no failing upstream (in-degree 0 in the failure subgraph), plus findings whose rule declares `role: cause` even if upstream is failing.
-4. Symptom recognition: well-known symptom rules (`*.connection-refused`, `http.5xx`, `nginx.bad-gateway`) are demoted when a cause exists upstream.
-5. Rank candidates by: severity, rule confidence, edge confidence along the chain, size of impact (number of downstream affected services).
-6. Emit impact chains: `redis → backend → nginx (502)`.
+1. **Same service.** A finding with role `symptom`/`either` is caused by the `role: cause` findings on the same service (Redis restart loop ← Redis AOF corruption).
+2. **Along edges.** For a finding on *A* (severity ≥ warning, role ≠ cause) and each dependency *B* (edge confidence ≥ medium): link to *B*'s top-level findings (severity ≥ error, not themselves explained by a same-service cause) unless *B*'s first evidence is later than *A*'s first evidence + 60 s. Only log and event evidence carries "when it started"; state evidence is stamped with the collection time and is ignored for ordering, so a state-only finding never blocks a link.
+3. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked across services, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what StackDoctor sees).
+4. **Rank** root causes by severity, confidence, then impact size (services reached through `impacts`). *v0.2:* edge confidence along the chain.
+5. **Impact chain** = breadth-first over `impacts`: `redis → backend → nginx`.
 
 Correlation never deletes findings; it annotates them. All annotations are explainable in the report ("linked because backend depends on redis via REDIS_HOST (medium) and backend errors began 4 s after redis restarts").
 
@@ -403,7 +406,7 @@ Correlation never deletes findings; it annotates them. All annotations are expla
 ```
 stackdoctor                       # → TUI if TTY, help otherwise
 stackdoctor scan      [-t T | --env E | --context C] [-o text|json]
-stackdoctor diagnose  [...]       [--min-severity warning] [-o text|json|markdown]
+stackdoctor diagnose  [...]       [--min-severity warning] [--fail-on critical] [-o text|json|markdown]
 stackdoctor graph     [...]       [-o text|json|dot|mermaid]
 stackdoctor logs      -t T SERVICE [--since 30m] [--grep re]
 stackdoctor target    add|list|remove|import docker-contexts

@@ -1,0 +1,11 @@
+description: Other errors and words close to the patterns must not match.
+source: Synthetic.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: api
+    type: node
+    logs:
+      - { at: -1m, stream: stderr, text: "WARN refused to set unsafe header \"Connection\"" }
+      - { at: -1m, stream: stderr, text: "ERROR 403 request refused: missing token" }
+      - { at: -1m, text: "connection pool ready (10 connections)" }
+expect: []

@@ -1,0 +1,9 @@
+description: Docker is restarting the container right now.
+source: docker inspect of a container with restart policy always.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: worker
+    type: python
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 6, restart_policy: always }
+expect:
+  - { service: worker, severity: error, confidence: high }

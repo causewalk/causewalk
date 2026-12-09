@@ -1,0 +1,8 @@
+description: Healthy container.
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: postgres
+    type: postgres
+    state: { status: running, running: true, health: healthy }
+expect: []

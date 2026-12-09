@@ -1,0 +1,27 @@
+id: docker.restart-loop
+version: 1
+name: Container restart loop
+description: >
+  The container keeps exiting and Docker keeps restarting it. This is usually a
+  symptom: the reason is in the container's own logs or in a dependency.
+severity: error
+confidence: high
+role: symptom
+tags: [docker, availability]
+
+match:
+  any:
+    - state:
+        status: restarting
+    - state:
+        running: false
+        restart_count: { gte: 3 }
+        exit_code: { ne: 0 }
+
+recommendation:
+  - Read the last lines the container printed before exiting; they usually name the reason.
+  - text: Check the exit code and whether the kernel killed it (137 / OOMKilled).
+    command: docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}}' <container>
+  - If the logs point at a dependency (database, cache, broker), look at that service first.
+verification:
+  - The restart count stops increasing for at least 5 minutes.

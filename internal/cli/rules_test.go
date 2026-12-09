@@ -27,8 +27,14 @@ func TestRulesList(t *testing.T) {
 	if code != ExitOK || json.Unmarshal([]byte(out), &list) != nil || len(list) == 0 {
 		t.Fatalf("exit %d, json:\n%s", code, out)
 	}
-	if list[0].Source != "builtin:redis/aof-corruption.yaml" {
-		t.Errorf("source = %q", list[0].Source)
+	found := false
+	for _, r := range list {
+		if r.ID == "redis.aof-corruption" {
+			found = r.Source == "builtin:redis/aof-corruption.yaml"
+		}
+	}
+	if !found {
+		t.Errorf("redis.aof-corruption missing or wrong source: %+v", list)
 	}
 }
 

@@ -1,0 +1,22 @@
+id: docker.unhealthy
+version: 1
+name: Container health check failing
+description: >
+  The container runs but its health check fails. The probe output usually says
+  why; a failing dependency is a common cause.
+severity: error
+confidence: high
+role: either
+tags: [docker, healthcheck]
+
+match:
+  all:
+    - state:
+        health: unhealthy
+
+recommendation:
+  - text: Read the health check's latest output.
+    command: docker inspect --format '{{json .State.Health}}' <container>
+  - Check whether the probe depends on another service (database, cache) and whether that service is up.
+verification:
+  - Health status is healthy again.

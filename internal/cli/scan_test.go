@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
+	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
 	"github.com/stackdoctor/stackdoctor/internal/model"
@@ -30,8 +31,16 @@ func testDeps(host string) deps {
 				Home: "/home/u", FS: fstest.MapFS{},
 			}, nil
 		},
-		engine: func(p []discovery.Provider) *engine.Engine {
-			return engine.New("test", p, engine.WithClock(now))
+		engine: func(p []discovery.Provider) (*engine.Engine, error) {
+			rs, err := builtinRules()
+			if err != nil {
+				return nil, err
+			}
+			diag, err := diagnostics.New(rs)
+			if err != nil {
+				return nil, err
+			}
+			return engine.New("test", p, engine.WithClock(now), engine.WithDiagnostics(diag)), nil
 		},
 	}
 }

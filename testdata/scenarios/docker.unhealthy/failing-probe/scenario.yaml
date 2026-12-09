@@ -1,0 +1,9 @@
+description: Running container whose health check fails.
+source: docker inspect State.Health.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: running, running: true, health: unhealthy, failing_streak: 7, last_probe_output: "curl: (22) The requested URL returned error: 503" }
+expect:
+  - { service: backend, severity: error, confidence: high }

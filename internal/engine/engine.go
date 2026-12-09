@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/stackdoctor/stackdoctor/internal/connection"
+	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
+	"github.com/stackdoctor/stackdoctor/internal/graph"
 	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/internal/security"
 )
@@ -18,6 +20,7 @@ const (
 	StageConnect  = "connect"
 	StageDiscover = "discover"
 	StageCollect  = "collect"
+	StageDiagnose = "diagnose"
 )
 
 // Engine orchestrates providers across targets. Frontends only talk to the engine.
@@ -26,6 +29,7 @@ type Engine struct {
 	settings  model.Settings
 	version   string
 	now       func() time.Time
+	diag      *diagnostics.Engine
 	// open opens a connection to a target; replaceable in tests.
 	open func(ctx context.Context, t model.Target) (connection.Conn, error)
 }
@@ -38,6 +42,9 @@ func WithClock(now func() time.Time) Option { return func(e *Engine) { e.now = n
 
 // WithSettings overrides the default settings.
 func WithSettings(s model.Settings) Option { return func(e *Engine) { e.settings = s } }
+
+// WithDiagnostics sets the rule engine used by Diagnose.
+func WithDiagnostics(d *diagnostics.Engine) Option { return func(e *Engine) { e.diag = d } }
 
 // WithOpener overrides how target connections are opened (tests).
 func WithOpener(open func(context.Context, model.Target) (connection.Conn, error)) Option {
@@ -122,6 +129,37 @@ func (e *Engine) Scan(ctx context.Context, req ScanRequest) (model.Report, error
 		r.Errors = append(r.Errors, res.errors...)
 	}
 	sort.SliceStable(r.Services, func(i, j int) bool { return r.Services[i].ID < r.Services[j].ID })
+	return r, nil
+}
+
+// RuleCount is the number of rules and detectors Diagnose runs.
+func (e *Engine) RuleCount() int {
+	if e.diag == nil {
+		return 0
+	}
+	return len(e.diag.Rules()) + len(e.diag.Detectors())
+}
+
+// Diagnose scans like Scan, infers dependency edges and runs the rules and
+// correlation on the redacted observations. Findings are sorted most severe first.
+func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, error) {
+	if e.diag == nil {
+		return model.Report{}, fmt.Errorf("diagnose: no rule engine configured")
+	}
+	r, err := e.Scan(ctx, req)
+	if err != nil {
+		return r, err
+	}
+	edges, unresolved := graph.InferDeclared(r.Services)
+	r.Edges = edges
+	for _, u := range unresolved {
+		target, _, _, _ := u.From.Parts()
+		r.Gaps = append(r.Gaps, model.CapabilityGap{
+			Target: target, Provider: "graph", Check: "dependency",
+			Reason: u.String() + " (not running, scaled to zero, or ambiguous across projects)",
+		})
+	}
+	r.Findings = e.diag.Diagnose(diagnostics.Input{Services: r.Services, Observations: r.Observations, Edges: r.Edges})
 	return r, nil
 }
 

@@ -1,0 +1,12 @@
+description: Spring Boot backend cannot reach Redis (Lettuce client).
+source: Lettuce RedisConnectionException message format.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    state: { status: running, running: true, health: unhealthy }
+    logs:
+      - { at: -2m, stream: stderr, text: "2026-12-09T08:58:00.100Z ERROR 1 --- [nio-8080-exec-3] o.a.c.c.C.[.[.[/].[dispatcherServlet] : Servlet.service() threw exception: org.springframework.data.redis.RedisConnectionFailureException: Unable to connect to Redis" }
+      - { at: -2m, stream: stderr, text: "Caused by: io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: redis/172.18.0.3:6379" }
+expect:
+  - { service: backend, severity: error, confidence: medium }

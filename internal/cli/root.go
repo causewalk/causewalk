@@ -53,7 +53,7 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root.SetErr(errOut)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 
-	root.AddCommand(newVersionCmd(), newScanCmd(d), newRulesCmd())
+	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd())
 	return root
 }
 
@@ -81,11 +81,14 @@ func runWith(args []string, out, errOut io.Writer, d deps) int {
 	cmd := newRootCmd(out, errOut, d)
 	cmd.SetArgs(args)
 	if err := cmd.Execute(); err != nil {
-		fmt.Fprintln(errOut, "Error:", err)
 		var ee exitError
 		if errors.As(err, &ee) {
+			if ee.msg != "" { // findings exit (1) is not an error to report
+				fmt.Fprintln(errOut, "Error:", err)
+			}
 			return ee.code
 		}
+		fmt.Fprintln(errOut, "Error:", err)
 		var ue usageError
 		if errors.As(err, &ue) || isCobraUsageError(err) {
 			return ExitUsage

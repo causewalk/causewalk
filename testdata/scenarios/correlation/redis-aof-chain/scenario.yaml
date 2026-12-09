@@ -1,0 +1,37 @@
+description: >
+  The PRD incident: Redis AOF corruption → Redis restart loop → backend cannot
+  connect and turns unhealthy → nginx returns 502. One root cause with the whole
+  chain as impact; the restart loop and backend findings are not root causes.
+source: Compose stack kfks; Redis 7.2, Spring Boot/Lettuce, nginx 1.27 log formats.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: kfks-redis-1
+    type: redis
+    project: kfks
+    compose_service: redis
+    state: { status: restarting, restarting: true, running: false, exit_code: 1, restart_count: 14, restart_policy: always }
+    logs:
+      - { at: -6m, text: "1:M 09 Dec 2026 08:54:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>" }
+  - name: kfks-backend-1
+    type: spring-boot
+    project: kfks
+    compose_service: backend
+    labels: { com.docker.compose.depends_on: "redis:service_started:false,postgres:service_healthy:false" }
+    state: { status: running, running: true, health: unhealthy, failing_streak: 9 }
+    logs:
+      - { at: -5m, stream: stderr, text: "Caused by: io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: redis/172.18.0.3:6379" }
+  - name: kfks-postgres-1
+    type: postgres
+    project: kfks
+    compose_service: postgres
+    state: { status: running, running: true, health: healthy }
+  - name: kfks-nginx-1
+    type: nginx
+    project: kfks
+    compose_service: nginx
+    labels: { com.docker.compose.depends_on: "backend:service_started:false" }
+    state: { status: running, running: true }
+    logs:
+      - { at: -4m, stream: stderr, text: "2026/12/09 08:56:00 [error] 29#29: *812 connect() failed (111: Connection refused) while connecting to upstream, client: 172.18.0.1, server: _, request: \"GET /api/orders HTTP/1.1\", upstream: \"http://172.18.0.6:8080/api/orders\"" }
+root_causes:
+  - { rule: redis.aof-corruption, service: kfks-redis-1, impacts: [kfks-backend-1, kfks-nginx-1] }

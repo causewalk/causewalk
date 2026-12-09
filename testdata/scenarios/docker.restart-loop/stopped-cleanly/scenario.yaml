@@ -1,0 +1,8 @@
+description: Stopped by an operator with exit code 0 after earlier restarts.
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: batch
+    type: python
+    state: { status: exited, running: false, exit_code: 0, restart_count: 3 }
+expect: []

@@ -1,0 +1,8 @@
+description: Restarted a few times in the past (e.g. host reboot) but running now; not a loop.
+source: docker inspect.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: mongodb
+    type: mongodb
+    state: { status: running, running: true, health: healthy, exit_code: 0, restart_count: 4 }
+expect: []
