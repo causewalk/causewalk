@@ -57,6 +57,7 @@ func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 			if err != nil {
 				return nil, scope{}, usageError{fmt.Errorf("%s:%d: %w", ws.Path, e.Line, err)}
 			}
+			t = d.sshContext(t)
 			t.Environment = env.Name
 			if seen[t.Name] {
 				return nil, scope{}, usageError{fmt.Errorf("%s:%d: target %s appears twice in environment %s", ws.Path, e.Line, t.Name, env.Name)}
@@ -78,7 +79,13 @@ func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 		}
 		if env, err := d.dockerE(); err == nil {
 			if ep, err := connection.ResolveDockerEndpoint(env, f.contextArg); err == nil && strings.HasPrefix(ep.Host, "ssh://") {
-				return []model.Target{adhocSSH(ep.Host)}, scope{}, nil
+				t := adhocSSH(ep.Host)
+				// Name it after the context, so reports and snapshots say "prod", not the host.
+				if n := strings.Trim(notName.ReplaceAllString(ep.Context, "-"), "-._"); n != "" && n != "local" &&
+					model.ValidateName("target", n) == nil {
+					t.Name = n
+				}
+				return []model.Target{t}, scope{}, nil
 			}
 		}
 		return []model.Target{t}, scope{}, nil
@@ -100,6 +107,7 @@ func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 		if err != nil {
 			return nil, scope{}, err
 		}
+		t = d.sshContext(t)
 		if fromWS {
 			settings := ws.Settings
 			sc = scope{workspace: ws.Name, settings: &settings}
@@ -216,6 +224,26 @@ func splitDest(spec string) (user, host string, port int, err error) {
 }
 
 var notName = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+// sshContext turns a docker-context target whose context points at ssh://
+// into an SSH target with the same name: StackDoctor reaches the remote Docker
+// through its own SSH connection (known_hosts verified), as it does for --context.
+// Anything that cannot be resolved is left for the scan to report.
+func (d deps) sshContext(t model.Target) model.Target {
+	if t.Connection.Type != model.ConnDockerContext || d.dockerE == nil {
+		return t
+	}
+	env, err := d.dockerE()
+	if err != nil {
+		return t
+	}
+	ep, err := connection.ResolveDockerEndpoint(env, t.Connection.Context)
+	if err != nil || !strings.HasPrefix(ep.Host, "ssh://") {
+		return t
+	}
+	t.Connection = model.ConnectionSpec{Type: model.ConnSSH, Host: ep.Host}
+	return t
+}
 
 // adhocSSH makes a target for an SSH destination; its name is the host part.
 func adhocSSH(spec string) model.Target {

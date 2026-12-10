@@ -21,7 +21,7 @@ func newTargetCmd(d deps) *cobra.Command {
 			"ssh-agent, keys and known_hosts, and ~/.ssh/config aliases work as with ssh.",
 		Args: cobra.NoArgs,
 	}
-	cmd.AddCommand(newTargetAddCmd(d), newTargetListCmd(d), newTargetRemoveCmd(d))
+	cmd.AddCommand(newTargetAddCmd(d), newTargetListCmd(d), newTargetRemoveCmd(d), newTargetImportCmd(d))
 	return cmd
 }
 
@@ -161,6 +161,16 @@ func (d deps) targetRow(w io.Writer, t model.Target, prefix string) {
 		}
 	case model.ConnDockerContext:
 		dest = t.Connection.Context
+		if d.dockerE == nil {
+			break
+		}
+		if env, err := d.dockerE(); err == nil {
+			if ep, err := connection.ResolveDockerEndpoint(env, dest); err == nil {
+				resolved = ep.Host
+			} else {
+				resolved = "error: " + err.Error()
+			}
+		}
 	case model.ConnLocal:
 		dest = "this machine"
 	}

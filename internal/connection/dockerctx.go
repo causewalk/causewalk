@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -33,7 +34,7 @@ func (e DockerEndpoint) Network() (network, address string, err error) {
 	case "unix":
 		return "unix", u.Path, nil
 	case "ssh":
-		return "", "", fmt.Errorf("docker host %q uses SSH; SSH targets arrive in a later release (M1.3)", e.Host)
+		return "", "", fmt.Errorf("docker host %q uses SSH; scan it as an SSH target (-t user@host), which StackDoctor does by itself for -t/--context/--env", e.Host)
 	case "tcp", "http", "https":
 		return "", "", fmt.Errorf("docker host %q uses TCP; TCP/TLS endpoints are not supported yet", e.Host)
 	case "npipe":
@@ -170,6 +171,70 @@ func contextHost(env DockerEnv, configDir, name string) (string, error) {
 		return "", fmt.Errorf("docker context %q has no docker endpoint", name)
 	}
 	return host, nil
+}
+
+// DockerContext is a context of the docker CLI, as `docker context ls` shows it.
+type DockerContext struct {
+	Name        string
+	Description string
+	// Host is the docker endpoint, e.g. "unix:///…/docker.sock" or "ssh://user@host".
+	Host string
+}
+
+// ListDockerContexts reads the contexts the docker CLI knows from
+// $DOCKER_CONFIG/contexts/meta (default ~/.docker), sorted by name, and the
+// current context ("" when none is set). It only reads files: the built-in
+// "default" context has no metadata and is not listed. Unreadable entries are
+// returned as errors next to the contexts that could be read.
+func ListDockerContexts(env DockerEnv) ([]DockerContext, string, []error) {
+	configDir := env.Getenv("DOCKER_CONFIG")
+	if configDir == "" {
+		configDir = filepath.Join(env.Home, ".docker")
+	}
+	current, err := currentContext(env, configDir)
+	var errs []error
+	if err != nil {
+		errs = append(errs, err)
+	}
+	metaDir := filepath.Join(configDir, "contexts", "meta")
+	entries, err := fs.ReadDir(env.FS, rel(metaDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, current, errs
+	}
+	if err != nil {
+		return nil, current, append(errs, fmt.Errorf("read docker contexts: %w", err))
+	}
+	var out []DockerContext
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		path := filepath.Join(metaDir, e.Name(), "meta.json")
+		b, err := fs.ReadFile(env.FS, rel(path))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("read docker context %s: %w", path, err))
+			continue
+		}
+		var meta struct {
+			Name     string `json:"Name"`
+			Metadata struct {
+				Description string `json:"Description"`
+			} `json:"Metadata"`
+			Endpoints map[string]struct {
+				Host string `json:"Host"`
+			} `json:"Endpoints"`
+		}
+		if err := json.Unmarshal(b, &meta); err != nil || meta.Name == "" {
+			errs = append(errs, fmt.Errorf("parse docker context %s: invalid metadata", path))
+			continue
+		}
+		out = append(out, DockerContext{Name: meta.Name, Description: meta.Metadata.Description, Host: meta.Endpoints["docker"].Host})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, current, errs
 }
 
 func exists(env DockerEnv, path string) bool {

@@ -116,3 +116,35 @@ func TestDockerEndpointNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestListDockerContexts(t *testing.T) {
+	t.Parallel()
+	files := fstest.MapFS{
+		"home/u/.docker/config.json":                 {Data: []byte(`{"currentContext":"colima"}`)},
+		"home/u/.docker/contexts/meta/bad/meta.json": {Data: []byte(`{not json`)},
+		"home/u/.docker/contexts/meta/empty/x":       {}, // a directory without meta.json is ignored
+	}
+	for name, host := range map[string]string{
+		"colima": "unix:///home/u/.colima/default/docker.sock",
+		"prod":   "ssh://deploy@prod.example:2222",
+	} {
+		p, m := contextMeta(name, host)
+		files[p] = m
+	}
+	env := DockerEnv{Getenv: func(string) string { return "" }, Home: "/home/u", FS: files}
+	got, current, errs := ListDockerContexts(env)
+	if current != "colima" {
+		t.Errorf("current = %q", current)
+	}
+	if len(got) != 2 || got[0].Name != "colima" || got[1].Name != "prod" || got[1].Host != "ssh://deploy@prod.example:2222" {
+		t.Errorf("contexts = %+v", got)
+	}
+	if len(errs) != 1 {
+		t.Errorf("errs = %v, want one for the invalid meta.json", errs)
+	}
+
+	none, current, errs := ListDockerContexts(DockerEnv{Getenv: func(string) string { return "" }, Home: "/home/u", FS: fstest.MapFS{}})
+	if len(none) != 0 || current != "" || len(errs) != 0 {
+		t.Errorf("no docker config: %v %q %v", none, current, errs)
+	}
+}

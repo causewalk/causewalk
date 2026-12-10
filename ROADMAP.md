@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **17 / 31 milestones**
+Progress: **18 / 31 milestones**
 
 ---
 
@@ -107,7 +107,13 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
   - **Edges.** The strongest edge per service pair is used.
   - **Tests.** Scenarios `correlation/host-filesystem-error` and `correlation/dependency-recovered` were added.
   - **Real-host check.** On the SSH host (41 services) the output was correct: a same-service link (high), two root causes, no false links. That host had no failing dependency chain and no host-level errors, so dependency and host links are verified by the scenarios only.
-- [ ] **M2.7 Docker context import** — `target import docker-contexts`, `--context`.
+- [x] **M2.7 Docker context import** — `target import docker-contexts`, `--context`.
+  *Done 2026-12-10:*
+  - **Import command.** `target import docker-contexts [--dry-run]` reads the docker CLI's context metadata. `unix://` contexts are saved as `docker-context` targets, `ssh://` contexts as `ssh` targets (known_hosts verified), and `tcp`/`npipe` contexts are skipped with a reason.
+  - **Safety.** Existing targets are never overwritten, and names are sanitized.
+  - **`--context`.** The flag already existed since M1.1. An `ssh://` context is now scanned over SSH whether it comes from `--context`, a saved target or a workspace `context:` entry; before this, the latter two failed. It is named after the context.
+  - **Other.** `target list` shows each context's endpoint. The stale "SSH targets arrive in M1.3" error was replaced.
+  - **Real-host check.** On a Mac with Docker Desktop, the import saved `desktop-linux` (unix) and an `ssh://` context. `diagnose --context` and `-t` on the ssh context scanned the remote host (41 services) under the context's name.
 
 **Exit criteria:** a 3-target workspace scanned with `--env test` in parallel; TUI navigates it; `diff before after` shows the PRD §9 story-3 changes.
 

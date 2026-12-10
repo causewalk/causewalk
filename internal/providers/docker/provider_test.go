@@ -156,8 +156,8 @@ func TestProviderUnsupportedEndpoint(t *testing.T) {
 	p := docker.New(envFor("ssh://deploy@prod"), nil)
 	defer p.Close()
 	_, _, err := p.Applies(context.Background(), local, connection.NewLocal())
-	if err == nil || !strings.Contains(err.Error(), "M1.3") {
-		t.Fatalf("err = %v, want SSH-not-yet-supported error", err)
+	if err == nil || !strings.Contains(err.Error(), "scan it as an SSH target") {
+		t.Fatalf("err = %v, want a pointer to SSH targets", err)
 	}
 }
 

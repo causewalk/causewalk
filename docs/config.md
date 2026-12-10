@@ -6,6 +6,22 @@ StackDoctor needs no configuration for the local Docker host. To scan other mach
 
 `stackdoctor target add NAME --ssh DESTINATION` stores a target in `$XDG_CONFIG_HOME/stackdoctor/config.yaml` (default `~/.config/stackdoctor/config.yaml`, mode 0600). It holds names and destinations, never secrets. `stackdoctor target list` shows them, and the environments of the workspace file if there is one.
 
+### Importing Docker contexts
+
+`stackdoctor target import docker-contexts` saves every context of the docker CLI as a target named after it. It reads `$DOCKER_CONFIG` (default `~/.docker`) and runs nothing. `--dry-run` shows the result without saving.
+
+| Context endpoint | Saved as |
+|---|---|
+| `unix://…` (Docker Desktop, Colima, OrbStack, Rancher Desktop) | `docker-context` target |
+| `ssh://user@host[:port]` | `ssh` target; it uses your ssh-agent, keys, `~/.ssh/config` and `known_hosts` like any SSH target |
+| `tcp://`, `npipe://`, no docker endpoint | skipped (not supported yet) |
+
+- Existing targets are never overwritten. A name that is already taken by a different target is reported, so you can rename or remove it first.
+- Characters not allowed in target names become `-` (`team+feature` → `team-feature`).
+- The built-in `default` context is this machine: scan it with no `-t` (or `-t local`).
+
+`--context NAME` works on `scan`, `diagnose`, `graph`, `tui`, `snapshot create` and `diff`. A context that points at `ssh://`, whether chosen with `--context`, saved as a `docker-context` target or named in `stackdoctor.yaml` as `context:`, is scanned over StackDoctor's own SSH connection (host keys verified) under the context's name.
+
 ## Workspace file: `stackdoctor.yaml`
 
 A workspace groups targets into environments, so one command checks all of them:
