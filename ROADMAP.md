@@ -26,6 +26,7 @@ Goal: a repository an agent or contributor can work in productively from day one
   - Renamed from "StackDoctor" (2026-12-10): the `stackdoctor` GitHub account was taken, `.com`/`.io` were registered, and several unrelated diagnostic repos used the name. `causewalk`: GitHub account free, one unrelated small repo, Homebrew name free, `.dev`/`.io`/`.sh` without DNS records. Module path is now `github.com/causewalk/causewalk`. **Awaiting:** trademark search (USPTO, EUIPO, TÜRKPATENT) by the maintainer.
 - [x] **M0.2 Repo skeleton** — `go.mod`, layout from ARCHITECTURE §12, `Makefile` (`build`, `test`, `lint`, `e2e`), `.golangci.yml`, Apache-2.0 `LICENSE`, `README.md`, `CONTRIBUTING.md`.
 - [ ] **M0.3 CI** — GitHub Actions: `go test ./...`, `golangci-lint`, rule schema validation, scenario tests; matrix linux/macos.
+  - Workflow ready in `.github/workflows/ci.yml` (SHA-pinned actions; test on ubuntu+macos, lint, gofmt/tidy, e2e on Linux); every step passes locally. **Awaiting:** first green run on GitHub after the repository is pushed.
 - [x] **M0.4 Core model & JSON schema** — `internal/model` types and `schema_version: 1`.
 
 **Exit criteria:** `make build test lint` green on an empty-but-wired skeleton; `causewalk version` works.
