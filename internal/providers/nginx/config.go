@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // ConfigDir is where official and most derived images keep their configuration.

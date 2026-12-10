@@ -1,4 +1,4 @@
-# StackDoctor — Roadmap
+# Causewalk — Roadmap
 
 | | |
 |---|---|
@@ -22,23 +22,24 @@ Progress: **18 / 31 milestones**
 
 Goal: a repository an agent or contributor can work in productively from day one.
 
-- [ ] **M0.1 Name & identity check** — GitHub org/repo, Homebrew formula name, domain, trademark search for "StackDoctor". Decide before first public push.
+- [ ] **M0.1 Name & identity check** — GitHub org/repo, Homebrew formula name, domain, trademark search for "Causewalk". Decide before first public push.
+  - Renamed from "StackDoctor" (2026-12-10): the `stackdoctor` GitHub account was taken, `.com`/`.io` were registered, and several unrelated diagnostic repos used the name. `causewalk`: GitHub account free, one unrelated small repo, Homebrew name free, `.dev`/`.io`/`.sh` without DNS records. Module path is now `github.com/causewalk/causewalk`. **Awaiting:** trademark search (USPTO, EUIPO, TÜRKPATENT) by the maintainer.
 - [x] **M0.2 Repo skeleton** — `go.mod`, layout from ARCHITECTURE §12, `Makefile` (`build`, `test`, `lint`, `e2e`), `.golangci.yml`, Apache-2.0 `LICENSE`, `README.md`, `CONTRIBUTING.md`.
 - [ ] **M0.3 CI** — GitHub Actions: `go test ./...`, `golangci-lint`, rule schema validation, scenario tests; matrix linux/macos.
 - [x] **M0.4 Core model & JSON schema** — `internal/model` types and `schema_version: 1`.
 
-**Exit criteria:** `make build test lint` green on an empty-but-wired skeleton; `stackdoctor version` works.
+**Exit criteria:** `make build test lint` green on an empty-but-wired skeleton; `causewalk version` works.
 
 ---
 
 ## v0.1 — Foundation
 
-Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or SSH-reachable Docker host.
+Goal: `causewalk diagnose` finds the Redis-AOF-style root cause on a local or SSH-reachable Docker host.
 
 - [x] **M1.1 Local Docker discovery** — auto-detect active Docker context (Linux socket, Docker Desktop, Colima, OrbStack).
-  *AC:* `stackdoctor scan` lists containers with state, health, restarts, exit code, ports on all four setups with zero config.
+  *AC:* `causewalk scan` lists containers with state, health, restarts, exit code, ports on all four setups with zero config.
   *Verified 2026-12-09* on a real Linux Docker 29.5 daemon (40 containers, 9 Compose projects, reached through an SSH-forwarded socket). Zero-config context detection for Docker Desktop / Colima / OrbStack is covered by unit tests only; re-check on a Mac with Docker running.
-- [x] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `stackdoctor.*` labels.
+- [x] **M1.2 Docker Compose discovery** — group by `com.docker.compose.project/service`; classify service type from image; honour `causewalk.*` labels.
   *AC:* scan output grouped per project; type table covers postgres, redis, nginx, kafka, rabbitmq, mongo, harbor, mysql.
   *Verified 2026-12-09* on the same server; the real data led to typing Harbor's bundled postgres/redis/nginx/registry by technology, recognising Prometheus exporters, Loki, Alertmanager and Debezium, hiding stale health of stopped containers and showing only published ports.
 - [x] **M1.3 Remote SSH connection** — `target add --ssh`, `~/.ssh/config` aliases, agent auth, `known_hosts` enforcement, remote Docker via socket forwarding with CLI fallback.
@@ -46,11 +47,11 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *Done 2026-12-09:* `-t` (alias, user@host, saved target), `target add|list|remove`, ProxyJump, agent + key auth (encrypted keys → `ssh-add` hint), known_hosts with `--accept-new-host`, socket forwarding with `docker system dial-stdio` fallback, `DOCKER_HOST=ssh://` contexts. Verified on a real Linux host with nothing installed: `scan -t user@host` listed all 40 containers via socket forwarding; with an empty known_hosts the host was refused with its SHA256 fingerprint (exit 3).
 - [x] **M1.4 Container log & event collection** — bounded by lines and time window; events (die, oom, health_status).
   *Verified 2026-12-09* on the real server: logs from 40 containers (3699 lines in 2 h, no gaps). Events revealed that dockerd's 256-event replay buffer is flooded by healthcheck `exec_*` events (248 in the buffer, all exec), so a 2 h window is really a few minutes; observations now report their actual coverage. Restart/OOM history must come from container state, not events.
-- [x] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `stackdoctor rules list|validate`.
+- [x] **M1.5 Rule engine** — YAML loader + validator, matchers listed in ARCHITECTURE §7.1, Go detector interface, `causewalk rules list|validate`.
   *Done 2026-12-09:* strict parser with file/line errors, logs/state/events matchers, `any` as corroboration, Go `Detector` interface, `rules list|show|validate`, scenario harness enforcing positive + negative cases. First rule `redis.aof-corruption` shipped (counts toward M1.7).
-- [x] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `stackdoctor.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
+- [x] **M1.6 Basic correlation** — dependency edges from compose `depends_on` + `causewalk.depends-on` (internal only), root-cause vs. symptom ranking, impact chain in report.
   *AC:* Redis-AOF scenario reports Redis as root cause and backend 503 as impact.
-  *Done 2026-12-09:* `testdata/scenarios/correlation/redis-aof-chain` and the CLI test report `redis.aof-corruption` as the only root cause with impact `redis → backend → nginx`. `stackdoctor diagnose` (text/json, `--min-severity`, `--fail-on`) ships with it. Rules so far: `redis.aof-corruption`, `docker.restart-loop`, `docker.unhealthy`, `app.connection-refused` (4/15 of M1.7).
+  *Done 2026-12-09:* `testdata/scenarios/correlation/redis-aof-chain` and the CLI test report `redis.aof-corruption` as the only root cause with impact `redis → backend → nginx`. `causewalk diagnose` (text/json, `--min-severity`, `--fail-on`) ships with it. Rules so far: `redis.aof-corruption`, `docker.restart-loop`, `docker.unhealthy`, `app.connection-refused` (4/15 of M1.7).
   *Real server 2026-12-09:* `diagnose` found a MongoDB container unhealthy for 67755 checks because its probe still calls the `mongo` shell removed in MongoDB 6; added `docker.healthcheck-broken` and the `state.probe_output` matcher (not in the original M1.7 list).
 - [x] **M1.7 Built-in rules (10–15)** — initial set:
 
@@ -80,7 +81,7 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
   *Done 2026-12-09:* corpus grown from 16 to 45 cases (CLI flags, quoted values, connection strings, HTTP headers, 10 more token formats); multi-line PEM keys in logs; second pass over finding text; CLI errors redacted. `TestNoSecretInAnyOutput` checks every corpus secret against scan/diagnose in text, colour and JSON, stdout and stderr; a mutation check (redaction disabled) makes it fail.
 - [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
 
-**Exit criteria:** fresh macOS machine → `brew install` → `stackdoctor diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.
+**Exit criteria:** fresh macOS machine → `brew install` → `causewalk diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.
 
 ---
 
@@ -89,11 +90,11 @@ Goal: `stackdoctor diagnose` finds the Redis-AOF-style root cause on a local or 
 Goal: interactive exploration, multi-host workspaces and change awareness.
 
 - [x] **M2.1 Bubble Tea TUI** — workspace tree, service detail, logs, findings, keyboard help (`↑↓ Enter D S`).
-  *Done 2026-12-09:* `stackdoctor tui` and bare `stackdoctor` on a terminal; tree with severity markers and live preview, service detail, logs (container output or journal), diagnosis screen, help; `↑↓ Enter l D S Esc r ? q`; async, cancellable loads; rendered through `internal/report` so redaction and wording match `diagnose`. Checked in a real terminal against a 40-container SSH host.
-- [x] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `stackdoctor graph -o text|json|dot|mermaid`; every edge shows source & confidence.
-  *Done 2026-12-09:* `graph.Infer` adds env-var/DSN references (values never stored), Nginx upstream/proxy_pass via the GET archive endpoint, observed TCP from `/proc/<pid>/net/tcp` (PIDs verified by cgroup), weak shared-network edges behind `--weak`; `stackdoctor graph -o text|json|dot|mermaid [--evidence]`; TUI dependency map (`m`); diagnosis uses the richer graph. Verified over SSH on a 40-container host: Harbor's Nginx upstreams, env and observed edges found; host-network containers are skipped for observed TCP (they showed the host's sockets).
-- [x] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
-  *Done 2026-12-10, checked on a real host (one reachable SSH target, one timing out, local Docker down: report completed with a per-target summary):* `stackdoctor.yaml` (workspace, settings.timeout/concurrency, environments → targets as definitions or names), found upwards from CWD or `--config`, read only on `--env`/`-t`; `--env`/`-e` on scan, diagnose, graph, tui; `target list` shows environments; errors with file:line; bounded parallel scan tested; per-target summary and `workspace`/`environment` in reports; docs/config.md.
+  *Done 2026-12-09:* `causewalk tui` and bare `causewalk` on a terminal; tree with severity markers and live preview, service detail, logs (container output or journal), diagnosis screen, help; `↑↓ Enter l D S Esc r ? q`; async, cancellable loads; rendered through `internal/report` so redaction and wording match `diagnose`. Checked in a real terminal against a 40-container SSH host.
+- [x] **M2.2 Dependency graph (full)** — env-var/DSN inference, Nginx upstream, shared networks (low), observed TCP; `causewalk graph -o text|json|dot|mermaid`; every edge shows source & confidence.
+  *Done 2026-12-09:* `graph.Infer` adds env-var/DSN references (values never stored), Nginx upstream/proxy_pass via the GET archive endpoint, observed TCP from `/proc/<pid>/net/tcp` (PIDs verified by cgroup), weak shared-network edges behind `--weak`; `causewalk graph -o text|json|dot|mermaid [--evidence]`; TUI dependency map (`m`); diagnosis uses the richer graph. Verified over SSH on a 40-container host: Harbor's Nginx upstreams, env and observed edges found; host-network containers are skipped for observed TCP (they showed the host's sockets).
+- [x] **M2.3 Multi-target workspace** — `causewalk.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
+  *Done 2026-12-10, checked on a real host (one reachable SSH target, one timing out, local Docker down: report completed with a per-target summary):* `causewalk.yaml` (workspace, settings.timeout/concurrency, environments → targets as definitions or names), found upwards from CWD or `--config`, read only on `--env`/`-t`; `--env`/`-e` on scan, diagnose, graph, tui; `target list` shows environments; errors with file:line; bounded parallel scan tested; per-target summary and `workspace`/`environment` in reports; docs/config.md.
 - [x] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
   *Done 2026-12-10:* `snapshot create|list|show|delete` (redacted diagnose report without logs/events/journal, gzip JSON under the data dir, 0600), `container.config` observation (image + image ID, cmd, env, memory/CPU/pids limits, JVM heap, mounts, healthcheck) collected only for snapshots; pure `snapshot.Compare`; `diff A [B]` (one snapshot = compare with a live scan) in text, JSON and Markdown, `--exit-code`; findings and edges new/resolved; redaction corpus covers snapshot files and diff output. Real-host run found two bugs, fixed: the live rescan reconnected as the local user (snapshots now store target connection specs), and an unreachable side listed every service as removed (now `unscanned`, not compared). Re-verified over SSH on the real host: 41 services snapshotted (~30 KiB), immediate `diff` reports no changes.
 - [x] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
@@ -122,25 +123,25 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
 
 ## v0.3 — Agent Ready
 
-Goal: AI agents use StackDoctor safely and efficiently; databases are first-class.
+Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
 
-- [ ] **M3.1 MCP server** — `stackdoctor mcp` (stdio), tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. No arbitrary exec. Docs for Claude Code / Codex setup and the data-sharing notice.
+- [ ] **M3.1 MCP server** — `causewalk mcp` (stdio), tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. No arbitrary exec. Docs for Claude Code / Codex setup and the data-sharing notice.
 - [ ] **M3.2 PostgreSQL provider** — connection via keyring creds, SSH tunnel; locks, long-running queries, idle-in-transaction, connection exhaustion, replication lag.
 - [ ] **M3.3 Redis provider** — `INFO`, memory limit/evictions, persistence status, auth failures.
 - [ ] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.
-- [ ] **M3.5 CI/CD verification** — `stackdoctor verify --timeout`, `--fail-on`, GitHub Actions example.
+- [ ] **M3.5 CI/CD verification** — `causewalk verify --timeout`, `--fail-on`, GitHub Actions example.
 - [ ] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
 
-**Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only StackDoctor tools on the Redis-AOF scenario.
+**Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only Causewalk tools on the Redis-AOF scenario.
 
 ---
 
 ## v0.4 — Ecosystem
 
-Goal: others can extend StackDoctor without forking it.
+Goal: others can extend Causewalk without forking it.
 
 - [ ] **M4.1 External provider SDK** — stable `pkg/sdk`, JSON-RPC stdio plugin protocol, brokered connection access.
-- [ ] **M4.2 Community rule registry** — git-based, pinned, `stackdoctor rules add <repo>`; trust/signing model decided.
+- [ ] **M4.2 Community rule registry** — git-based, pinned, `causewalk rules add <repo>`; trust/signing model decided.
 - [ ] **M4.3 Kubernetes integration** — pods, deployments, events, CrashLoopBackOff, image pull errors, probes.
 - [ ] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.
 
@@ -151,7 +152,7 @@ Goal: others can extend StackDoctor without forking it.
 - Kafka, RabbitMQ, MySQL, MongoDB providers (good community candidates)
 - Restricted Docker API proxy support (GET-only socket proxy) documented and tested
 - Opt-in, gated remediation actions (backup → act → verify), never default
-- `stackdoctor explain <finding-id>` with links to docs
+- `causewalk explain <finding-id>` with links to docs
 - HTML report export
 - Windows targets (community)
 

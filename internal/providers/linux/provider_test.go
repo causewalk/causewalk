@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // fakeConn answers allowlisted commands with canned results; anything not in

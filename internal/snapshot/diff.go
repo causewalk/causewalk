@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/security"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/security"
 )
 
 // Side is one input of Compare.

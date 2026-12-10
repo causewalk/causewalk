@@ -5,10 +5,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
-// notChecked prints what StackDoctor could not see: identical gaps are merged
+// notChecked prints what Causewalk could not see: identical gaps are merged
 // (one line per target, provider, check and reason, with a count) so a missing
 // permission on 40 containers is one actionable line, not 40.
 func notChecked(p *printer, r model.Report, st Style) {
@@ -37,7 +37,7 @@ func notChecked(p *printer, r model.Report, st Style) {
 	})
 	p.line("")
 	p.line("%s", st.bold(fmt.Sprintf("Not checked (%s)", plural(len(r.Gaps), "gap"))))
-	p.line("%s", st.dim("  Findings can be missing where StackDoctor could not look."))
+	p.line("%s", st.dim("  Findings can be missing where Causewalk could not look."))
 	for _, k := range order {
 		n := ""
 		if c := counts[k]; c > 1 {

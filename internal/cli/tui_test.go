@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/tui"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/tui"
 )
 
 func TestTUINeedsATerminal(t *testing.T) {

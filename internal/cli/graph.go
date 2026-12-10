@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 func newGraphCmd(d deps) *cobra.Command {
@@ -20,14 +20,14 @@ func newGraphCmd(d deps) *cobra.Command {
 		Use:   "graph",
 		Short: "Show which services depend on which",
 		Long: "Graph scans the targets and prints the dependency graph. Edges come from\n" +
-			"Compose depends_on and stackdoctor.depends-on labels (high confidence), Nginx\n" +
+			"Compose depends_on and causewalk.depends-on labels (high confidence), Nginx\n" +
 			"upstream/proxy_pass (high), host names in environment variables (medium) and TCP\n" +
 			"connections open at scan time (medium). --weak adds guesses from shared Docker\n" +
 			"networks (low); diagnosis never relies on those.\n\n" +
 			"Environment values are read only to find host names: graph never stores or prints\n" +
 			"them. Like every command it is read-only.",
-		Example: "  stackdoctor graph\n  stackdoctor graph --evidence\n  stackdoctor graph -o dot | dot -Tsvg > graph.svg\n" +
-			"  stackdoctor graph -o mermaid > graph.mmd\n  stackdoctor graph -t prod-app -o json",
+		Example: "  causewalk graph\n  causewalk graph --evidence\n  causewalk graph -o dot | dot -Tsvg > graph.svg\n" +
+			"  causewalk graph -o mermaid > graph.mmd\n  causewalk graph -t prod-app -o json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			switch output {

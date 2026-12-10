@@ -1,4 +1,4 @@
-# StackDoctor
+# Causewalk
 
 **Stop guessing. Start diagnosing.**
 
@@ -6,16 +6,16 @@ An open-source infrastructure diagnostic engine for humans and AI agents.
 
 `Agentless` · `Local-first` · `Read-only` · `AI-optional` · `Extensible`
 
-> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `stackdoctor` (or `stackdoctor tui`) in a terminal to browse services, logs and findings interactively, and `stackdoctor graph` (`-o dot|mermaid`) to see who depends on whom. A `stackdoctor.yaml` groups targets into environments: `stackdoctor diagnose --env production` checks them all in parallel (see [docs/config.md](docs/config.md)). `stackdoctor snapshot create --name before` and later `stackdoctor diff before` show what a deploy changed: image, env, limits, JVM heap, ports, mounts, health, restarts. MCP is not built yet. See [ROADMAP.md](ROADMAP.md).
+> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `causewalk` (or `causewalk tui`) in a terminal to browse services, logs and findings interactively, and `causewalk graph` (`-o dot|mermaid`) to see who depends on whom. A `causewalk.yaml` groups targets into environments: `causewalk diagnose --env production` checks them all in parallel (see [docs/config.md](docs/config.md)). `causewalk snapshot create --name before` and later `causewalk diff before` show what a deploy changed: image, env, limits, JVM heap, ports, mounts, health, restarts. MCP is not built yet. See [ROADMAP.md](ROADMAP.md).
 
 ---
 
-Your backend returns `503`. The real problem is a Redis container in a restart loop because its AOF file is corrupted. StackDoctor exists to tell you that in seconds instead of hours.
+Your backend returns `503`. The real problem is a Redis container in a restart loop because its AOF file is corrupted. Causewalk exists to tell you that in seconds instead of hours.
 
 It connects to your laptop or your servers (over the Docker API and SSH, nothing to install on them), discovers the services, works out how they depend on each other, and runs a deterministic rule and correlation engine that separates **cause**, **symptom** and **impact**.
 
 ```text
-$ stackdoctor diagnose
+$ causewalk diagnose
 Likely root cause
 
 CRITICAL · Redis AOF corruption   (confidence high)
@@ -51,21 +51,21 @@ Shortened from the test fixture in `internal/cli/testdata/diagnose.txt`. Output 
 
 | Surface | Command | For |
 |---|---|---|
-| CLI | `stackdoctor scan`, `diagnose`, `diff` … | Terminals, scripts, CI/CD |
-| TUI | `stackdoctor` | Interactive exploration |
-| MCP | `stackdoctor mcp` | Claude, Codex and other agents |
+| CLI | `causewalk scan`, `diagnose`, `diff` … | Terminals, scripts, CI/CD |
+| TUI | `causewalk` | Interactive exploration |
+| MCP | `causewalk mcp` | Claude, Codex and other agents |
 
 ## What it is not
 
-Not a container manager (Portainer, Lazydocker), not a monitoring stack (Grafana, Prometheus, Netdata), not a log viewer (Dozzle). StackDoctor is the diagnostic layer that works alongside them.
+Not a container manager (Portainer, Lazydocker), not a monitoring stack (Grafana, Prometheus, Netdata), not a log viewer (Dozzle). Causewalk is the diagnostic layer that works alongside them.
 
 ## Build from source
 
 ```bash
 git clone <this repository>
-cd stackdoctor
+cd causewalk
 make build
-./bin/stackdoctor version
+./bin/causewalk version
 ```
 
 Requires Go 1.26+.
@@ -75,7 +75,7 @@ Requires Go 1.26+.
 - [PRD.md](PRD.md): what we are building and why
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
 - [ROADMAP.md](ROADMAP.md): milestones
-- [docs/config.md](docs/config.md): targets, `stackdoctor.yaml` workspaces and environments
+- [docs/config.md](docs/config.md): targets, `causewalk.yaml` workspaces and environments
 - [docs/output.md](docs/output.md): text and JSON output, exit codes
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents (and humans)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute

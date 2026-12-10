@@ -1,4 +1,4 @@
-# StackDoctor — Architecture
+# Causewalk — Architecture
 
 | | |
 |---|---|
@@ -7,7 +7,7 @@
 | Language | Go (≥ 1.26, required by current `golang.org/x/crypto`) |
 | Related | [PRD.md](PRD.md) · [ROADMAP.md](ROADMAP.md) · [AGENTS.md](AGENTS.md) |
 
-This document describes how StackDoctor is built. The PRD says *what* and *why*; this says *how*. When code and this document disagree, fix one of them in the same PR.
+This document describes how Causewalk is built. The PRD says *what* and *why*; this says *how*. When code and this document disagree, fix one of them in the same PR.
 
 ---
 
@@ -119,7 +119,7 @@ type CapabilityGap struct {      // what we could NOT check, and why
 }
 ```
 
-All model types are JSON-serializable; the JSON form is the public output schema. Every machine-readable output is wrapped in `model.Report` (`schema_version`, `stackdoctor_version`, `generated_at`, `targets`, `services`, `edges`, `observations`, `findings`, `gaps`, `errors`).
+All model types are JSON-serializable; the JSON form is the public output schema. Every machine-readable output is wrapped in `model.Report` (`schema_version`, `causewalk_version`, `generated_at`, `targets`, `services`, `edges`, `observations`, `findings`, `gaps`, `errors`).
 
 - Enums (severity, confidence, kinds, sources, roles) serialise as strings and **reject unknown values** on decode.
 - Names (targets, services) match `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`; `ServiceID` is `<target>/<kind>/<name>`.
@@ -164,7 +164,7 @@ Implementation: `internal/connection/ssh.go`, `sshconfig.go`, `sshdocker.go`; te
 
 - **Destinations**: an `~/.ssh/config` alias, `user@host[:port]` or `ssh://user@host[:port]`. `~/.ssh/config` is read with `github.com/kevinburke/ssh_config` for `HostName`, `User`, `Port`, `IdentityFile`, `IdentityAgent`, `UserKnownHostsFile` and `ProxyJump` (tokens `%h %r %u %d`, `~`). Values on the command line win. Destinations starting with `-` or containing shell metacharacters are rejected, and a password in an `ssh://` URL is refused.
 - **ProxyJump**: comma-separated hops, each resolved like a destination; every hop's host key is checked. A hop with its own `ProxyJump` is refused (list all hops in one line instead).
-- **Auth**: `ssh-agent` (`IdentityAgent` or `SSH_AUTH_SOCK`) first, then unencrypted identity files (`IdentityFile`, or `id_ed25519`, `id_ecdsa`, `id_rsa`). **Encrypted keys are skipped** with a note telling the user to `ssh-add` them: StackDoctor never prompts for, reads or stores passphrases or passwords, which also keeps non-interactive use (CI, MCP) predictable. This replaces the earlier "passphrase prompt via TTY" plan.
+- **Auth**: `ssh-agent` (`IdentityAgent` or `SSH_AUTH_SOCK`) first, then unencrypted identity files (`IdentityFile`, or `id_ed25519`, `id_ecdsa`, `id_rsa`). **Encrypted keys are skipped** with a note telling the user to `ssh-add` them: Causewalk never prompts for, reads or stores passphrases or passwords, which also keeps non-interactive use (CI, MCP) predictable. This replaces the earlier "passphrase prompt via TTY" plan.
 - **Host keys** (`x/crypto/ssh/knownhosts`, files from `UserKnownHostsFile` or `~/.ssh/known_hosts{,2}`):
   - unknown host → refused with key type and SHA256 fingerprint; `--accept-new-host` records it (like `StrictHostKeyChecking=accept-new`), writing only to the local known_hosts;
   - changed key → always refused, with the known_hosts line it contradicts, even with `--accept-new-host`;
@@ -173,7 +173,7 @@ Implementation: `internal/connection/ssh.go`, `sshconfig.go`, `sshdocker.go`; te
 
 ### Remote Docker access
 
-1. **Preferred:** forward the remote socket `/var/run/docker.sock` over the SSH connection (`direct-streamlocal@openssh.com`) and point StackDoctor's GET-only Docker client at it.
+1. **Preferred:** forward the remote socket `/var/run/docker.sock` over the SSH connection (`direct-streamlocal@openssh.com`) and point Causewalk's GET-only Docker client at it.
 2. **Fallback:** if the server refuses forwarding (`AllowStreamLocalForwarding no`) or the socket is not there (rootless Docker, custom `DOCKER_HOST` on the target), run the allowlisted `docker system dial-stdio` and speak the same API over its stdin/stdout. This is how the Docker CLI itself reaches `ssh://` hosts; it honours the target's own Docker context and keeps one code path (structured API, no CLI output parsing). It replaces the earlier plan of parsing `docker … --format '{{json .}}'` output (ADR-006).
 3. Permission denied on the socket → a connect error telling the user to add the SSH user to the `docker` group; other providers (Linux, M1.x+) continue.
 
@@ -238,7 +238,7 @@ type Detector interface {                                                    // 
 
 | Provider | Discover | Collect | Edges | Detectors |
 |---|---|---|---|---|
-| `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `stackdoctor.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
+| `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `causewalk.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
 | `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
 | `postgres` (v0.3) | — / endpoint | `pg_stat_activity`, locks, settings | — | long query, idle-in-tx, connection exhaustion, lock wait |
 | `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
@@ -247,8 +247,8 @@ type Detector interface {                                                    // 
 ### Service type classification
 
 Order of precedence (first wins, recorded in `TypeSource`):
-1. `stackdoctor.type` label
-2. user config in `stackdoctor.yaml`
+1. `causewalk.type` label
+2. user config in `causewalk.yaml`
 3. image repository match table (`internal/discovery/classify.go`: `postgres`, `redis`, `nginx`, `apache/kafka`, `bitnami/*`, `goharbor/*`, `rabbitmq`, `mongo`, …), after normalising away registry, tag, digest and `library/`
 4. heuristics: whole-word match in the image name (`acme/custom-postgres` → postgres?), disabled for exporters, backup tools, admin UIs etc.; shown with a `?` in text output. Port/log based heuristics later.
 
@@ -277,7 +277,7 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 
 | Source | Confidence |
 |---|---|
-| `user` (yaml), `label` (`stackdoctor.depends-on`) | high |
+| `user` (yaml), `label` (`causewalk.depends-on`) | high |
 | `compose_depends_on`, `nginx_upstream` | high |
 | `env_var` (host/URL resolves to a known service) | medium |
 | `tcp_observed` | medium |
@@ -285,7 +285,7 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 
 - Declared edges (v0.1, `graph.InferDeclared`):
   - `com.docker.compose.depends_on` — written by Compose v2 on every container as `service:condition:restart,...`.
-  - `stackdoctor.depends-on` — user label, comma-separated names.
+  - `causewalk.depends-on` — user label, comma-separated names.
   - Names resolve on the same target: same Compose project first, then a Compose service name unique to one project, then a container name. A service with several replicas yields one edge per replica. A name that is missing or shared by several projects is never guessed: it is reported as a capability gap (`graph`/`dependency`).
 - `graph.Infer` (M2.2) adds, on top of the declared edges:
   - **Env vars** (`env_var`, medium). The docker provider reduces `Config.Env` to host references *inside the provider* (`graph.EnvReferences`): `scheme://host:port` anywhere in a value (URLs, DSNs, `jdbc:postgresql://…`, multi-host `mongodb://a,b`), and bare `host[:port]` lists in keys ending `_HOST`, `_ADDR`, `_SERVERS`, `BOOTSTRAP_SERVERS`… (port from the matching `_PORT`). Only key name, scheme, host and port are stored in `container.network`; values, and keys that look secret (`PASS`, `TOKEN`, `SECRET`, `_KEY`), never leave the provider for the graph. (Snapshots are the one exception: `container.config`, see §8.)
@@ -392,7 +392,7 @@ When a side has no timestamps, the window cannot reject the link, but it caps th
    - Both sides must be timestamped, and the finding must begin within 10 min after the host problem. Time is the only evidence for this link, so a host problem known only from metrics (disk full) is never linked.
    - Link confidence: high within 60 s, else medium.
    - Host links come last, so a dependency remains the explanation when there is one.
-4. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked to another service or the host, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what StackDoctor sees).
+4. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked to another service or the host, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what Causewalk sees).
 5. **Chain confidence.** Each service an impact chain reaches gets the confidence of the strongest chain of links that reaches it, where a chain is as strong as its weakest link (`diagnostics.ImpactReach`). `diagnose` prints the weakest one next to the impact chain.
 6. **Rank** root causes by severity, then confidence, then impact. Impact is the sum over reached services of their chain confidence (low 1, medium 2, high 3), so a chain of strong links outranks an equally long chain of weak ones.
 7. **Impact chain** = breadth-first over `impacts`: `redis → backend → nginx`.
@@ -411,7 +411,7 @@ Correlation never deletes findings; it annotates them.
 
 - Snapshot (M2.4, `internal/snapshot`) = the redacted `Diagnose` report (services, observations, edges, findings, gaps, errors, `workspace`/`environment`) plus `snapshot_version`, `name`, `created_at` and `targets` (the resolved targets with their connection spec, e.g. `ssh` + `user@host`, so `diff NAME` rescans the same hosts the same way; a target *name* alone is not enough, an ad-hoc `user@host` target is named after the host). `engine.Snapshot` sets `ScanRequest.Config`, which makes the docker provider add a `container.config` observation per container: image ref and image ID, entrypoint/cmd, user, env (as a map, so the redactor masks secret-looking keys whole and runs the free-text rules on the rest), memory/CPU/pids limits, privileged, JVM heap (`-Xmx`, `-XX:MaxRAMPercentage` parsed from `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, any other variable, then the command line), mounts and the healthcheck definition. `scan`/`diagnose`/`graph` do not collect it, so their output is unchanged.
 - Logs, events and the journal are dropped from snapshots: they describe a time window, not a state, are large, and are where unrecognised secrets are most likely.
-- Storage: `$XDG_DATA_HOME/stackdoctor/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/stackdoctor/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
+- Storage: `$XDG_DATA_HOME/causewalk/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/causewalk/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
 - Secret values are masked (`****`) on both sides, so a changed password does not show as a change; the diff says so in a note rather than storing a hash (even a truncated hash of a weak password can be brute-forced from a shared snapshot). `// TODO(design)`: a keyed fingerprint with a local key would allow "changed" without that risk.
 - Diff is **semantic**, keyed by `ServiceID`:
   - added / removed services
@@ -448,25 +448,25 @@ Correlation never deletes findings; it annotates them.
 
 ## 10. Frontends
 
-### CLI (`cmd/stackdoctor`, `internal/cli`)
+### CLI (`cmd/causewalk`, `internal/cli`)
 
 `spf13/cobra`. Commands:
 
 ```
-stackdoctor                       # → TUI if TTY, help otherwise
-stackdoctor scan      [-t T | --env E | --context C] [--config F] [-o text|json]
-stackdoctor diagnose  [...]       [--min-severity warning] [--fail-on critical] [-o text|json|markdown]
-stackdoctor graph     [...]       [-o text|json|dot|mermaid] [--evidence] [--weak]
-stackdoctor logs      -t T SERVICE [--since 30m] [--grep re]
-stackdoctor target    add|list|remove|import docker-contexts
-stackdoctor service   add|list|remove
-stackdoctor snapshot  create|list|show|delete
-stackdoctor diff      A B
-stackdoctor verify    [--timeout 180s]
-stackdoctor rules     list|show|validate PATH
-stackdoctor mcp
-stackdoctor tui
-stackdoctor version
+causewalk                       # → TUI if TTY, help otherwise
+causewalk scan      [-t T | --env E | --context C] [--config F] [-o text|json]
+causewalk diagnose  [...]       [--min-severity warning] [--fail-on critical] [-o text|json|markdown]
+causewalk graph     [...]       [-o text|json|dot|mermaid] [--evidence] [--weak]
+causewalk logs      -t T SERVICE [--since 30m] [--grep re]
+causewalk target    add|list|remove|import docker-contexts
+causewalk service   add|list|remove
+causewalk snapshot  create|list|show|delete
+causewalk diff      A B
+causewalk verify    [--timeout 180s]
+causewalk rules     list|show|validate PATH
+causewalk mcp
+causewalk tui
+causewalk version
 ```
 
 Exit codes: `0` ok · `1` findings ≥ `--fail-on` (default `critical`) · `2` usage/config error · `3` connection failure on all targets · `4` internal error.
@@ -475,7 +475,7 @@ Text output is coloured only on a terminal (`--color auto|always|never`, `NO_COL
 
 ### TUI (`internal/tui`)
 
-Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `stackdoctor tui` or by `stackdoctor` without arguments when stdin and stdout are terminals; elsewhere it refuses with a usage error (exit 2) so scripts never hang.
+Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `causewalk tui` or by `causewalk` without arguments when stdin and stdout are terminals; elsewhere it refuses with a usage error (exit 2) so scripts never hang.
 
 - The TUI holds view state only (screen, cursor, scroll). It gets data through `tui.Options.Load`, which the CLI wires to `engine.Diagnose`; the call runs as a `tea.Cmd`, is cancelled on quit, and results of a superseded load are dropped.
 - Every screen is rendered by `internal/report`, so the TUI shows the same redacted data as `diagnose`: `report.Outline` (tree), `report.ServiceText` (detail and preview), `report.LogsText`, `report.DiagnoseText`.
@@ -488,20 +488,20 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport.
 
 ## 11. Configuration
 
-- User config: `$XDG_CONFIG_HOME/stackdoctor/config.yaml`, default `~/.config/stackdoctor/config.yaml` on every OS (targets added with `stackdoctor target add`; `internal/config`). Written atomically with mode 0600; holds no secrets.
+- User config: `$XDG_CONFIG_HOME/causewalk/config.yaml`, default `~/.config/causewalk/config.yaml` on every OS (targets added with `causewalk target add`; `internal/config`). Written atomically with mode 0600; holds no secrets.
 - Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. A Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically: without `-t`, with `--context`, and for `docker-context` targets saved or defined in a workspace (`cli.sshContext`), so the docker provider never dials an `ssh://` endpoint itself.
 - `target import docker-contexts` (M2.7) reads `contexts/meta/*/meta.json` through `connection.ListDockerContexts` (files only; `docker` is not run). It saves `unix://` contexts as `docker-context` targets and `ssh://` contexts as `ssh` targets, skips TCP/npipe, and never overwrites a saved target.
-- Workspace config (M2.3, `internal/config/workspace.go`): `stackdoctor.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
+- Workspace config (M2.3, `internal/config/workspace.go`): `causewalk.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
 - Workspace settings: `timeout` (per target, 1s–10m) and `concurrency` (targets at once, 1–32) only. `read_only` and `redact_secrets` are not settable. Unknown fields are errors; errors carry file:line.
 - Reports carry `workspace` and `environment`; text output prints the scope first and a per-target summary last (`3 targets: 2 scanned, 1 failed (prod-db).`). Exit 3 only when no target was reachable.
-- Precedence: flags > workspace file > user config > defaults. (`STACKDOCTOR_*` environment variables: planned.)
+- Precedence: flags > workspace file > user config > defaults. (`CAUSEWALK_*` environment variables: planned.)
 - Schema documented in `docs/config.md` and validated with clear errors (line numbers).
 
 ## 12. Repository layout
 
 ```
-stackdoctor/
-├── cmd/stackdoctor/          # main.go only
+causewalk/
+├── cmd/causewalk/          # main.go only
 ├── internal/
 │   ├── cli/                  # cobra commands → engine
 │   ├── engine/               # orchestration facade
@@ -559,14 +559,14 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | Unit | Table-driven tests per package. Diagnostics tested on in-memory observations. |
 | **Scenario** | `testdata/scenarios/<rule-id>/<case>/scenario.yaml`: services with state, logs (times relative to `collected_at`) and events, plus the expected findings of that rule (empty = negative case). Diagnostics run offline; only the scenario's own rule is compared, so new rules never break old scenarios. The test fails if a built-in rule lacks a positive or a negative case. |
 | Connection | SSH tested against an in-process `x/crypto/ssh` server; allowlist fuzzed. |
-| E2E (opt-in, `-tags e2e`) | `testdata/compose/<scenario>/docker-compose.yml` reproduces a real failure (corrupt AOF, OOM, port conflict); `stackdoctor diagnose -o json` asserted. Runs in CI on Linux. |
+| E2E (opt-in, `-tags e2e`) | `testdata/compose/<scenario>/docker-compose.yml` reproduces a real failure (corrupt AOF, OOM, port conflict); `causewalk diagnose -o json` asserted. Runs in CI on Linux. |
 | Redaction | Corpus of secrets must never appear in any output format. |
 
-`stackdoctor scan --record DIR` writes raw observations for turning real incidents into scenarios (after redaction).
+`causewalk scan --record DIR` writes raw observations for turning real incidents into scenarios (after redaction).
 
 ## 15. Future: external plugins (v0.4+)
 
-- External providers as separate binaries speaking JSON-RPC over stdio (`hashicorp/go-plugin` style, but simpler), discovered in `~/.config/stackdoctor/plugins/`.
+- External providers as separate binaries speaking JSON-RPC over stdio (`hashicorp/go-plugin` style, but simpler), discovered in `~/.config/causewalk/plugins/`.
 - Contract = `pkg/sdk` types serialised as JSON. Connection access is brokered by the host (plugins request allowlisted commands; they never get raw SSH).
 - Community rule registry: git repository of YAML rules, pinned by commit, optionally signed.
 

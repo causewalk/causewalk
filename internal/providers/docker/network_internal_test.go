@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func TestHexAddr(t *testing.T) {

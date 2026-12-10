@@ -1,4 +1,4 @@
-// Package rules embeds StackDoctor's built-in diagnostic rules.
+// Package rules embeds Causewalk's built-in diagnostic rules.
 //
 // Rules live in builtin/<provider>/<name>.yaml; see ARCHITECTURE.md §7.1 for the
 // format and AGENTS.md §6 for how to add one.

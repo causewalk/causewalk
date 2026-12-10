@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/report"
-	"github.com/stackdoctor/stackdoctor/internal/snapshot"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/report"
+	"github.com/causewalk/causewalk/internal/snapshot"
 )
 
 func defaultSnapshotDir() (string, error) {
@@ -34,7 +34,7 @@ func (d deps) store() (snapshot.Store, error) {
 func newSnapshotCmd(d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "snapshot",
-		Short: "Save, list, show and delete snapshots for `stackdoctor diff`",
+		Short: "Save, list, show and delete snapshots for `causewalk diff`",
 		Long: "A snapshot records the state and configuration of every service: image, environment,\n" +
 			"limits (memory, CPU, JVM heap), ports, mounts, networks, health check, health, restarts,\n" +
 			"host facts, dependencies and findings. Logs, events and the journal are not kept.\n\n" +
@@ -54,7 +54,7 @@ func newSnapshotCreateCmd(d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "create",
 		Short:   "Scan the targets and save a snapshot",
-		Example: "  stackdoctor snapshot create --name before-deploy\n  stackdoctor snapshot create --env production --name release-42",
+		Example: "  causewalk snapshot create --name before-deploy\n  causewalk snapshot create --env production --name release-42",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if name == "" {
@@ -96,7 +96,7 @@ func newSnapshotCreateCmd(d deps) *cobra.Command {
 			if _, _, failed := report.TargetStatus(sn.Report); len(failed) > 0 {
 				fmt.Fprintf(out, "Not reachable, not in the snapshot: %s.\n", strings.Join(failed, ", "))
 			}
-			fmt.Fprintf(out, "File: %s\nCompare later with: stackdoctor diff %s\n", path, sn.Name)
+			fmt.Fprintf(out, "File: %s\nCompare later with: causewalk diff %s\n", path, sn.Name)
 			return nil
 		},
 	}
@@ -131,7 +131,7 @@ func newSnapshotListCmd(d deps) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(entries) == 0 {
-				fmt.Fprintf(out, "No snapshots in %s.\nSave one with: stackdoctor snapshot create --name NAME\n", st.Dir)
+				fmt.Fprintf(out, "No snapshots in %s.\nSave one with: causewalk snapshot create --name NAME\n", st.Dir)
 				return nil
 			}
 			style, err := styleFor(color, out, d.getenv)
@@ -227,8 +227,8 @@ func newDiffCmd(d deps) *cobra.Command {
 			"With one snapshot it scans now and compares against that. Without -t/--env the live\n" +
 			"scan uses the snapshot's environment or targets.\n\n" +
 			"Secret values are masked in snapshots, so a changed password does not show up.",
-		Example: "  stackdoctor diff before-deploy after-deploy\n  stackdoctor diff before-deploy\n" +
-			"  stackdoctor diff release-41 release-42 -o markdown > changes.md\n  stackdoctor diff before-deploy --exit-code",
+		Example: "  causewalk diff before-deploy after-deploy\n  causewalk diff before-deploy\n" +
+			"  causewalk diff release-41 release-42 -o markdown > changes.md\n  causewalk diff before-deploy --exit-code",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch output {

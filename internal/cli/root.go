@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/security"
-	"github.com/stackdoctor/stackdoctor/internal/version"
+	"github.com/causewalk/causewalk/internal/security"
+	"github.com/causewalk/causewalk/internal/version"
 )
 
 // Exit codes are part of the public CLI contract (see ARCHITECTURE.md §10).
@@ -36,10 +36,10 @@ func NewRootCmd(out, errOut io.Writer) *cobra.Command {
 
 func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "stackdoctor",
+		Use:   "causewalk",
 		Short: "Stop guessing. Start diagnosing.",
 		Long: "Stop guessing. Start diagnosing.\n\n" +
-			"StackDoctor discovers your infrastructure, understands how services depend on\n" +
+			"Causewalk discovers your infrastructure, understands how services depend on\n" +
 			"each other and finds the root cause when something breaks.\n\n" +
 			"It is local-first, agentless and read-only.\n\n" +
 			"Exit codes: 0 ok · 1 findings at or above --fail-on (diagnose) · 2 usage error ·\n" +

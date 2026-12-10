@@ -1,10 +1,10 @@
-description: A paused Redis (Docker still reports Running=true) that a running API depends on via the stackdoctor label.
-source: docker pause; stackdoctor.depends-on label.
+description: A paused Redis (Docker still reports Running=true) that a running API depends on via the causewalk label.
+source: docker pause; causewalk.depends-on label.
 collected_at: 2026-12-09T09:00:00Z
 services:
   - name: api
     type: node
-    labels: { stackdoctor.depends-on: "cache" }
+    labels: { causewalk.depends-on: "cache" }
     state: { status: running, running: true }
   - name: cache
     type: redis

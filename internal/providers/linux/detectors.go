@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Detectors returns the linux provider's detectors. Host facts are numbers
@@ -117,7 +117,7 @@ func (d DiskFull) Detect(s *diagnostics.Snapshot) []model.Finding {
 			[]model.Step{
 				{Text: "Find what grew. These commands only read (run manually):", Command: "sudo du -xh --max-depth=2 " + m + " 2>/dev/null | sort -h | tail -20"},
 				{Text: "On Docker hosts, check images, build cache, volumes and container logs.", Command: "docker system df -v"},
-				{Text: "Free space only after you have verified the data is not needed and has a backup; prefer rotating logs and removing unused images over deleting data files. StackDoctor deletes nothing."},
+				{Text: "Free space only after you have verified the data is not needed and has a backup; prefer rotating logs and removing unused images over deleting data files. Causewalk deletes nothing."},
 			},
 			[]model.Step{{Text: "Usage is back under 90%.", Command: "df -h " + m}},
 		))
@@ -385,7 +385,7 @@ func (d UnitFailed) Detect(s *diagnostics.Snapshot) []model.Finding {
 				[]model.Step{
 					{Text: "Read why it failed (read-only).", Command: "systemctl status " + u.Name + " --no-pager"},
 					{Text: "Read its recent log.", Command: "journalctl -u " + u.Name + " -n 50 --no-pager"},
-					{Text: "Fix the cause, then start it again the usual way (systemctl restart " + u.Name + "); StackDoctor does not restart anything. If the unit is obsolete, disable it deliberately instead."},
+					{Text: "Fix the cause, then start it again the usual way (systemctl restart " + u.Name + "); Causewalk does not restart anything. If the unit is obsolete, disable it deliberately instead."},
 				},
 				[]model.Step{{Text: u.Name + " is active, or no longer listed as failed.", Command: "systemctl list-units --state=failed"}},
 			))

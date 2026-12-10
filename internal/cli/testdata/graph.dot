@@ -1,4 +1,4 @@
-digraph stackdoctor {
+digraph causewalk {
   rankdir=LR;
   node [shape=box, style=rounded, fontname="Helvetica"];
   edge [fontname="Helvetica", fontsize=10];

@@ -6,9 +6,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/config"
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/config"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // scope is where the targets of a run came from.
@@ -19,17 +19,17 @@ type scope struct {
 }
 
 // resolveTargets turns flags into targets:
-//   - --env NAME: every target of that environment in stackdoctor.yaml.
+//   - --env NAME: every target of that environment in causewalk.yaml.
 //   - no -t: this machine, through --context or the active Docker context. If
 //     that context points at ssh://, it becomes an SSH target, so Docker
 //     contexts for remote hosts work as they do with the docker CLI.
 //   - -t local: this machine.
-//   - -t NAME: a target defined in stackdoctor.yaml, or saved with
-//     `stackdoctor target add`.
+//   - -t NAME: a target defined in causewalk.yaml, or saved with
+//     `causewalk target add`.
 //   - anything else: an SSH destination (~/.ssh/config alias or user@host[:port]).
 //
 // A workspace file is only read when --env or -t asks for it: a file found
-// in a parent directory never makes StackDoctor connect anywhere by itself.
+// in a parent directory never makes Causewalk connect anywhere by itself.
 func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 	if len(f.preset) > 0 {
 		return f.preset, f.presetScope, nil
@@ -171,7 +171,7 @@ func (d deps) resolveRef(e config.Entry, saved config.File) (model.Target, error
 	return t, err
 }
 
-// workspace loads --config, or stackdoctor.yaml found from the working
+// workspace loads --config, or causewalk.yaml found from the working
 // directory up. With required false, no file is not an error (nil).
 func (d deps) workspace(f *collectFlags, required bool) (*config.Workspace, error) {
 	path := f.configFile
@@ -226,7 +226,7 @@ func splitDest(spec string) (user, host string, port int, err error) {
 var notName = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
 // sshContext turns a docker-context target whose context points at ssh://
-// into an SSH target with the same name: StackDoctor reaches the remote Docker
+// into an SSH target with the same name: Causewalk reaches the remote Docker
 // through its own SSH connection (known_hosts verified), as it does for --context.
 // Anything that cannot be resolved is left for the scan to report.
 func (d deps) sshContext(t model.Target) model.Target {

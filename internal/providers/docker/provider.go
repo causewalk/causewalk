@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/nginx"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/nginx"
 )
 
 // Name is the provider name.
@@ -32,7 +32,7 @@ const (
 
 // exposedLabelPrefixes are the only container labels copied into the model.
 // Arbitrary labels may contain secrets; full label support waits for redaction (M1.9).
-var exposedLabelPrefixes = []string{"com.docker.compose.", "stackdoctor."}
+var exposedLabelPrefixes = []string{"com.docker.compose.", "causewalk."}
 
 // Provider discovers containers through the Docker Engine API.
 type Provider struct {
@@ -151,7 +151,7 @@ func explain(err error, ep connection.DockerEndpoint, via func() string) error {
 	case errors.Is(err, ErrDaemonUnreachable):
 		return fmt.Errorf("cannot connect to the Docker daemon at %s: is Docker running? %w", where, err)
 	case errors.Is(err, ErrPermissionDenied) && via != nil:
-		return fmt.Errorf("no permission to use the Docker socket at %s: add the SSH user to the docker group on the target (read access to the socket is enough for StackDoctor, but Docker has no read-only group): %w", where, err)
+		return fmt.Errorf("no permission to use the Docker socket at %s: add the SSH user to the docker group on the target (read access to the socket is enough for Causewalk, but Docker has no read-only group): %w", where, err)
 	case errors.Is(err, ErrPermissionDenied):
 		return fmt.Errorf("no permission to use the Docker socket at %s (on Linux, add your user to the docker group): %w", where, err)
 	default:

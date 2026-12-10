@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // fakeProvider discovers one service per target, or fails to connect on targets in down.
@@ -114,7 +114,7 @@ func (leakyProvider) Applies(_ context.Context, t model.Target, _ connection.Con
 func (leakyProvider) Discover(_ context.Context, t model.Target, _ connection.Conn) ([]model.Service, []model.CapabilityGap, error) {
 	return []model.Service{{
 		ID: model.MustServiceID(t.Name, model.KindContainer, "db"), Target: t.Name, Name: "db", Kind: model.KindContainer,
-		Labels: map[string]string{"stackdoctor.db-password": "hunter2"},
+		Labels: map[string]string{"causewalk.db-password": "hunter2"},
 		Meta:   map[string]any{"env": map[string]any{"POSTGRES_PASSWORD": "hunter2", "POSTGRES_USER": "app"}},
 	}}, nil, nil
 }
@@ -163,7 +163,7 @@ func (depProvider) Discover(_ context.Context, t model.Target, _ connection.Conn
 		return model.Service{ID: model.MustServiceID(t.Name, model.KindContainer, name), Target: t.Name, Name: name,
 			Kind: model.KindContainer, Type: "node", Labels: labels}
 	}
-	return []model.Service{mk("api", map[string]string{"stackdoctor.depends-on": "db,ghost"}), mk("db", nil)}, nil, nil
+	return []model.Service{mk("api", map[string]string{"causewalk.depends-on": "db,ghost"}), mk("db", nil)}, nil, nil
 }
 
 func (depProvider) Collect(_ context.Context, t model.Target, _ connection.Conn, svcs []model.Service, _ discovery.CollectOptions) ([]model.Observation, []model.CapabilityGap, error) {

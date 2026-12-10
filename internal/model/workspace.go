@@ -11,7 +11,7 @@ import (
 // Names end up in ServiceIDs, file paths and CLI arguments, so keep them boring.
 var namePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
-// ValidateName reports whether s is a valid StackDoctor name.
+// ValidateName reports whether s is a valid Causewalk name.
 func ValidateName(kind, s string) error {
 	if !namePattern.MatchString(s) {
 		return fmt.Errorf("invalid %s name %q: use letters, digits, '.', '_' or '-' (max 128, must start alphanumeric)", kind, s)
@@ -19,7 +19,7 @@ func ValidateName(kind, s string) error {
 	return nil
 }
 
-// Workspace is a project or a whole infrastructure, usually defined by stackdoctor.yaml.
+// Workspace is a project or a whole infrastructure, usually defined by causewalk.yaml.
 type Workspace struct {
 	Name         string        `json:"name" yaml:"workspace"`
 	Environments []Environment `json:"environments,omitempty" yaml:"-"`
@@ -32,7 +32,7 @@ type Environment struct {
 	Targets []Target `json:"targets,omitempty" yaml:"targets"`
 }
 
-// Target is a server, VM or Docker host StackDoctor connects to.
+// Target is a server, VM or Docker host Causewalk connects to.
 type Target struct {
 	Name        string         `json:"name" yaml:"name"`
 	Environment string         `json:"environment,omitempty" yaml:"-"`

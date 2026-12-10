@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func ssh(name, host string) model.Target {
@@ -79,10 +79,10 @@ func TestLoadRejectsBadFiles(t *testing.T) {
 func TestPath(t *testing.T) {
 	t.Parallel()
 	env := func(v string) func(string) string { return func(string) string { return v } }
-	if got := Path(env("/x"), "/home/u"); got != "/x/stackdoctor/config.yaml" {
+	if got := Path(env("/x"), "/home/u"); got != "/x/causewalk/config.yaml" {
 		t.Error(got)
 	}
-	if got := Path(env(""), "/home/u"); got != "/home/u/.config/stackdoctor/config.yaml" {
+	if got := Path(env(""), "/home/u"); got != "/home/u/.config/causewalk/config.yaml" {
 		t.Error(got)
 	}
 }

@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 func newDiagnoseCmd(d deps) *cobra.Command {
@@ -20,13 +20,13 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 		Use:   "diagnose",
 		Short: "Find the likely root cause of failing services",
 		Long: "Diagnose scans the active Docker context, builds the dependency graph from\n" +
-			"Compose depends_on and stackdoctor.depends-on labels, runs the diagnostic rules\n" +
+			"Compose depends_on and causewalk.depends-on labels, runs the diagnostic rules\n" +
 			"and links symptoms to their likely cause.\n\n" +
 			"Results are candidates with evidence and confidence, not certainties. Suggested\n" +
-			"steps are never run; StackDoctor only reads.\n\n" +
+			"steps are never run; Causewalk only reads.\n\n" +
 			"Exit codes: 0 no finding at or above --fail-on, 1 findings at or above --fail-on,\n" +
 			"2 usage error, 3 could not connect to any target, 4 internal error.",
-		Example: "  stackdoctor diagnose\n  stackdoctor diagnose --since 2h\n  stackdoctor diagnose -o json --fail-on error",
+		Example: "  causewalk diagnose\n  causewalk diagnose --since 2h\n  causewalk diagnose -o json --fail-on error",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			minSev, err := model.ParseSeverity(minSeverity)

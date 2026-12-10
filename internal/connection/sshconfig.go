@@ -69,7 +69,7 @@ func (d SSHDestination) String() string {
 
 // ResolveSSH turns an alias, user@host[:port] or ssh://user@host[:port] into a
 // destination, applying ~/.ssh/config the way ssh(1) does for the keys
-// StackDoctor uses (HostName, User, Port, IdentityFile, IdentityAgent,
+// Causewalk uses (HostName, User, Port, IdentityFile, IdentityAgent,
 // UserKnownHostsFile, ProxyJump). Values on the command line win over the file.
 func ResolveSSH(env SSHEnv, spec string) (SSHDestination, error) {
 	user, host, port, err := splitSSHSpec(spec)
@@ -242,7 +242,7 @@ func loadSSHConfig(env SSHEnv) (*ssh_config.Config, error) {
 	return cfg, nil
 }
 
-// expandTokens handles the ssh_config tokens StackDoctor needs: %h host,
+// expandTokens handles the ssh_config tokens Causewalk needs: %h host,
 // %r remote user, %u local user, %d home, %% literal.
 func expandTokens(s, host, remoteUser string, env SSHEnv) string {
 	if !strings.Contains(s, "%") {

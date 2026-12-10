@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func hostReport(t *testing.T) model.Report {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func TestStylePlainByDefault(t *testing.T) {
@@ -76,7 +76,7 @@ func TestNotCheckedGroupsIdenticalGaps(t *testing.T) {
 	notChecked(p, r, Style{})
 	want := `
 Not checked (42 gaps)
-  Findings can be missing where StackDoctor could not look.
+  Findings can be missing where Causewalk could not look.
   ! dev/docker container.events: event stream unavailable
   ! prod/docker container.logs: permission denied (×40)
   ! prod/graph dependency: prod/container/api: depends_on "db" not found

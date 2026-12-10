@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 const shopWorkspace = `workspace: shop
@@ -33,13 +33,13 @@ environments:
       - {name: gone, local: true}
 `
 
-// workspaceDeps runs in a directory holding src as stackdoctor.yaml (none if
+// workspaceDeps runs in a directory holding src as causewalk.yaml (none if
 // src is empty). Targets named broken or gone cannot be reached.
 func workspaceDeps(t *testing.T, host, src string) (deps, string) {
 	t.Helper()
 	dir := t.TempDir()
 	if src != "" {
-		if err := os.WriteFile(filepath.Join(dir, "stackdoctor.yaml"), []byte(src), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "causewalk.yaml"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +59,7 @@ func workspaceDeps(t *testing.T, host, src string) (deps, string) {
 		}
 		return base(p, append(opts, engine.WithOpener(open))...)
 	}
-	return d, filepath.Join(dir, "stackdoctor.yaml")
+	return d, filepath.Join(dir, "causewalk.yaml")
 }
 
 func TestEnvPartialFailure(t *testing.T) {
@@ -128,12 +128,12 @@ func TestWorkspaceUsageErrors(t *testing.T) {
 		args      []string
 		want      string
 	}{
-		{"no workspace file", "", []string{"scan", "--env", "prod"}, "--env needs a stackdoctor.yaml: none found"},
+		{"no workspace file", "", []string{"scan", "--env", "prod"}, "--env needs a causewalk.yaml: none found"},
 		{"unknown environment", shopWorkspace, []string{"scan", "--env", "prod"}, `no environment "prod"`},
 		{"lists environments", shopWorkspace, []string{"scan", "--env", "prod"}, "(defined: staging, dead)"},
 		{"env and target", shopWorkspace, []string{"scan", "--env", "staging", "-t", "app"}, "use either --env or -t/--context"},
 		{"config alone", shopWorkspace, []string{"scan", "--config", "x.yaml"}, "use it with --env or -t"},
-		{"broken file", "workspace: shop\nenvironments:\n  prod:\n    targets:\n      - {name: a}\n", []string{"scan", "--env", "prod"}, "stackdoctor.yaml:5: environment prod, target 1"},
+		{"broken file", "workspace: shop\nenvironments:\n  prod:\n    targets:\n      - {name: a}\n", []string{"scan", "--env", "prod"}, "causewalk.yaml:5: environment prod, target 1"},
 		{"duplicate target", "workspace: w\nenvironments:\n  p:\n    targets: [{name: a, local: true}, {name: a, local: true}]\n", []string{"scan", "--env", "p"}, "target a appears twice"},
 	}
 	for _, tt := range tests {
@@ -151,7 +151,7 @@ func TestWorkspaceUsageErrors(t *testing.T) {
 	}
 }
 
-// A stackdoctor.yaml found above the working directory is never used unless
+// A causewalk.yaml found above the working directory is never used unless
 // asked for: plain `scan` still scans this machine only.
 func TestWorkspaceNotUsedUnlessAsked(t *testing.T) {
 	t.Parallel()
@@ -177,7 +177,7 @@ func TestTargetListShowsWorkspace(t *testing.T) {
 	if code := runWith([]string{"target", "list"}, &out, &errOut, d); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
-	for _, want := range []string{"Workspace shop (" + path + ")", "staging      app", "dead         gone", "stackdoctor diagnose --env staging"} {
+	for _, want := range []string{"Workspace shop (" + path + ")", "staging      app", "dead         gone", "causewalk diagnose --env staging"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q:\n%s", want, out.String())
 		}

@@ -10,10 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
-	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
-	"github.com/stackdoctor/stackdoctor/rules"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/providers/docker"
+	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/rules"
 )
 
 // builtinDiagnostics loads the embedded rules and the providers' Go detectors.
@@ -142,7 +142,7 @@ func newRulesShowCmd() *cobra.Command {
 					return err
 				}
 			}
-			return usageError{fmt.Errorf("no rule %q (see `stackdoctor rules list`)", args[0])}
+			return usageError{fmt.Errorf("no rule %q (see `causewalk rules list`)", args[0])}
 		},
 	}
 }
@@ -154,7 +154,7 @@ func newRulesValidateCmd() *cobra.Command {
 		Long: "Validate checks rule files against the rule schema: unknown fields, invalid\n" +
 			"values, regexes that match everything, duplicate ids. Directories are searched\n" +
 			"recursively for *.yaml and *.yml files. Exits with code 2 on any error.",
-		Example: "  stackdoctor rules validate\n  stackdoctor rules validate ./my-rules\n  stackdoctor rules validate rules/builtin/redis/aof-corruption.yaml",
+		Example: "  causewalk rules validate\n  causewalk rules validate ./my-rules\n  causewalk rules validate rules/builtin/redis/aof-corruption.yaml",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var (
 				rs  []*diagnostics.Rule

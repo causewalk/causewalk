@@ -163,7 +163,7 @@ type Event struct {
 	TimeNano int64 `json:"timeNano"`
 }
 
-// containerEventActions are the lifecycle events StackDoctor keeps.
+// containerEventActions are the lifecycle events Causewalk keeps.
 // health_status events carry the status after a colon ("health_status: unhealthy").
 var containerEventActions = []string{"start", "restart", "die", "oom", "kill", "stop", "health_status"}
 

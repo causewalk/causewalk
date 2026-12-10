@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func newTargetImportCmd(d deps) *cobra.Command {
@@ -35,7 +35,7 @@ func newImportDockerContextsCmd(d deps) *cobra.Command {
 			"  tcp://, npipe:// and contexts without a docker endpoint are skipped.\n\n" +
 			"Existing targets are never overwritten. The built-in \"default\" context is\n" +
 			"this machine: use -t local (or no -t) for it.",
-		Example: "  stackdoctor target import docker-contexts --dry-run\n  stackdoctor target import docker-contexts",
+		Example: "  causewalk target import docker-contexts --dry-run\n  causewalk target import docker-contexts",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			env, err := d.dockerE()
@@ -110,7 +110,7 @@ func newImportDockerContextsCmd(d deps) *cobra.Command {
 			if err := f.Save(path); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "\nAdded %s to %s.\nScan one with: stackdoctor diagnose -t NAME   (list them: stackdoctor target list)\n", plural(added, "target"), path)
+			fmt.Fprintf(out, "\nAdded %s to %s.\nScan one with: causewalk diagnose -t NAME   (list them: causewalk target list)\n", plural(added, "target"), path)
 			return nil
 		},
 	}

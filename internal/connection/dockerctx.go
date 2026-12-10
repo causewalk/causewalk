@@ -34,7 +34,7 @@ func (e DockerEndpoint) Network() (network, address string, err error) {
 	case "unix":
 		return "unix", u.Path, nil
 	case "ssh":
-		return "", "", fmt.Errorf("docker host %q uses SSH; scan it as an SSH target (-t user@host), which StackDoctor does by itself for -t/--context/--env", e.Host)
+		return "", "", fmt.Errorf("docker host %q uses SSH; scan it as an SSH target (-t user@host), which Causewalk does by itself for -t/--context/--env", e.Host)
 	case "tcp", "http", "https":
 		return "", "", fmt.Errorf("docker host %q uses TCP; TCP/TLS endpoints are not supported yet", e.Host)
 	case "npipe":

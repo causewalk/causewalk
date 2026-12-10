@@ -6,7 +6,7 @@ import "time"
 // breaking change to a JSON field name, type or meaning, and note it in the changelog.
 const SchemaVersion = 1
 
-// CapabilityGap records something StackDoctor could not check, and why.
+// CapabilityGap records something Causewalk could not check, and why.
 // It is not an error: partial visibility is normal.
 type CapabilityGap struct {
 	Target   string `json:"target"`
@@ -24,13 +24,13 @@ type TargetError struct {
 	Message string `json:"message"`
 }
 
-// Report is the envelope of every machine-readable StackDoctor output
+// Report is the envelope of every machine-readable Causewalk output
 // (scan, diagnose, snapshot). Sections that a command does not produce are empty.
 type Report struct {
-	SchemaVersion      int       `json:"schema_version"`
-	StackdoctorVersion string    `json:"stackdoctor_version"`
-	GeneratedAt        time.Time `json:"generated_at"`
-	Workspace          string    `json:"workspace,omitempty"`
+	SchemaVersion    int       `json:"schema_version"`
+	CausewalkVersion string    `json:"causewalk_version"`
+	GeneratedAt      time.Time `json:"generated_at"`
+	Workspace        string    `json:"workspace,omitempty"`
 	// Environment is the workspace environment scanned (--env), if any.
 	Environment string   `json:"environment,omitempty"`
 	Targets     []string `json:"targets"`
@@ -44,12 +44,12 @@ type Report struct {
 }
 
 // NewReport returns an empty report stamped with the current schema version.
-func NewReport(stackdoctorVersion string, at time.Time) Report {
+func NewReport(causewalkVersion string, at time.Time) Report {
 	return Report{
-		SchemaVersion:      SchemaVersion,
-		StackdoctorVersion: stackdoctorVersion,
-		GeneratedAt:        at.UTC(),
-		Targets:            []string{},
-		Services:           []Service{},
+		SchemaVersion:    SchemaVersion,
+		CausewalkVersion: causewalkVersion,
+		GeneratedAt:      at.UTC(),
+		Targets:          []string{},
+		Services:         []Service{},
 	}
 }

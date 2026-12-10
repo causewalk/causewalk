@@ -4,14 +4,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // TypeUnknown is the service type when nothing identifies the technology.
 const TypeUnknown = "unknown"
 
-// LabelType lets users declare the type of custom images (docker label stackdoctor.type).
-const LabelType = "stackdoctor.type"
+// LabelType lets users declare the type of custom images (docker label causewalk.type).
+const LabelType = "causewalk.type"
 
 var typePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
@@ -85,8 +85,8 @@ var heuristicStopwords = map[string]bool{
 }
 
 // Classify determines a service's technology from its labels and image.
-// Precedence: stackdoctor.type label > image table > name heuristic.
-// (User configuration in stackdoctor.yaml will slot in after labels in M2.3.)
+// Precedence: causewalk.type label > image table > name heuristic.
+// (User configuration in causewalk.yaml will slot in after labels in M2.3.)
 func Classify(image string, labels map[string]string) (string, model.TypeSource) {
 	if t := strings.ToLower(strings.TrimSpace(labels[LabelType])); typePattern.MatchString(t) {
 		return t, model.TypeFromLabel

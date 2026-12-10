@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Parsers are pure: they take command output and return typed values. They

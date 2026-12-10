@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // maxEvidence caps evidence items per condition so findings stay readable.

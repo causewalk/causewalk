@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/connection/sshtest"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/connection/sshtest"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/providers/linux"
 )
 
 // remoteLine is the command line the SSH server receives for an allowlisted command.

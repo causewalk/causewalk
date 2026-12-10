@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Name is the provider name.
@@ -65,7 +65,7 @@ func gap(t model.Target, check, reason string) model.CapabilityGap {
 }
 
 // Applies runs `uname` and applies to Linux targets only. Other systems (the
-// Mac StackDoctor runs on, for a local target) are skipped silently.
+// Mac Causewalk runs on, for a local target) are skipped silently.
 func (p *Provider) Applies(ctx context.Context, t model.Target, c connection.Conn) (bool, []model.CapabilityGap, error) {
 	res, err := c.Run(ctx, connection.CmdUname)
 	if err != nil {

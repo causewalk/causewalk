@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 var testNow = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -191,7 +191,7 @@ func TestServicesScreen(t *testing.T) {
 	h := newHarness(t, fixture(t), nil)
 	s := h.screen()
 	wantContains(t, s,
-		"StackDoctor", "4 services", "1 critical · 1 error", "window 30m0s",
+		"Causewalk", "4 services", "1 critical · 1 error", "window 30m0s",
 		"prod", "Linux host", "shop", "backend", "redis", "standalone", "edge",
 		"‼ redis", "✗ backend",
 		"↑↓ move · Enter details",
@@ -403,5 +403,5 @@ func TestNavigateWorkspaceEnvironment(t *testing.T) {
 		t.Errorf("cursor visited %v, want %v", visited, want)
 	}
 	h.press("enter")
-	wantContains(t, h.screen(), "StackDoctor · service", "shop-redis-1", "target api")
+	wantContains(t, h.screen(), "Causewalk · service", "shop-redis-1", "target api")
 }

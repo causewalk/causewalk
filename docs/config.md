@@ -1,14 +1,14 @@
 # Configuration
 
-StackDoctor needs no configuration for the local Docker host. To scan other machines you can name them on the command line (`-t deploy@10.0.0.5`), save them (`stackdoctor target add`), or describe a whole infrastructure in a workspace file.
+Causewalk needs no configuration for the local Docker host. To scan other machines you can name them on the command line (`-t deploy@10.0.0.5`), save them (`causewalk target add`), or describe a whole infrastructure in a workspace file.
 
 ## Saved targets
 
-`stackdoctor target add NAME --ssh DESTINATION` stores a target in `$XDG_CONFIG_HOME/stackdoctor/config.yaml` (default `~/.config/stackdoctor/config.yaml`, mode 0600). It holds names and destinations, never secrets. `stackdoctor target list` shows them, and the environments of the workspace file if there is one.
+`causewalk target add NAME --ssh DESTINATION` stores a target in `$XDG_CONFIG_HOME/causewalk/config.yaml` (default `~/.config/causewalk/config.yaml`, mode 0600). It holds names and destinations, never secrets. `causewalk target list` shows them, and the environments of the workspace file if there is one.
 
 ### Importing Docker contexts
 
-`stackdoctor target import docker-contexts` saves every context of the docker CLI as a target named after it. It reads `$DOCKER_CONFIG` (default `~/.docker`) and runs nothing. `--dry-run` shows the result without saving.
+`causewalk target import docker-contexts` saves every context of the docker CLI as a target named after it. It reads `$DOCKER_CONFIG` (default `~/.docker`) and runs nothing. `--dry-run` shows the result without saving.
 
 | Context endpoint | Saved as |
 |---|---|
@@ -20,9 +20,9 @@ StackDoctor needs no configuration for the local Docker host. To scan other mach
 - Characters not allowed in target names become `-` (`team+feature` → `team-feature`).
 - The built-in `default` context is this machine: scan it with no `-t` (or `-t local`).
 
-`--context NAME` works on `scan`, `diagnose`, `graph`, `tui`, `snapshot create` and `diff`. A context that points at `ssh://`, whether chosen with `--context`, saved as a `docker-context` target or named in `stackdoctor.yaml` as `context:`, is scanned over StackDoctor's own SSH connection (host keys verified) under the context's name.
+`--context NAME` works on `scan`, `diagnose`, `graph`, `tui`, `snapshot create` and `diff`. A context that points at `ssh://`, whether chosen with `--context`, saved as a `docker-context` target or named in `causewalk.yaml` as `context:`, is scanned over Causewalk's own SSH connection (host keys verified) under the context's name.
 
-## Workspace file: `stackdoctor.yaml`
+## Workspace file: `causewalk.yaml`
 
 A workspace groups targets into environments, so one command checks all of them:
 
@@ -54,16 +54,16 @@ Each target is either a name or a definition with exactly one of `ssh`, `context
 Use it with any command that scans:
 
 ```bash
-stackdoctor diagnose --env production
-stackdoctor scan -e development -o json
-stackdoctor graph --env production -o mermaid
-stackdoctor tui --env production
-stackdoctor diagnose -t prod-db          # one target of the workspace
+causewalk diagnose --env production
+causewalk scan -e development -o json
+causewalk graph --env production -o mermaid
+causewalk tui --env production
+causewalk diagnose -t prod-db          # one target of the workspace
 ```
 
 ### Where the file is read from
 
-`--config PATH`, or the first `stackdoctor.yaml` found in the working directory or a parent directory (like `.git`). The file is **only read when you ask for it**: with `--env`, or with `-t NAME` naming one of its targets. A plain `stackdoctor scan` always scans this machine, so a workspace file in a parent directory can never make StackDoctor connect somewhere on its own.
+`--config PATH`, or the first `causewalk.yaml` found in the working directory or a parent directory (like `.git`). The file is **only read when you ask for it**: with `--env`, or with `-t NAME` naming one of its targets. A plain `causewalk scan` always scans this machine, so a workspace file in a parent directory can never make Causewalk connect somewhere on its own.
 
 ### What cannot be configured
 
@@ -72,13 +72,13 @@ stackdoctor diagnose -t prod-db          # one target of the workspace
 
 ### Errors
 
-The file is validated before anything connects. Errors name the file and line, e.g. `stackdoctor.yaml:12: environment production, target 2: set exactly one of ssh, context or local: true`. Unknown fields are errors, so typos do not silently change what is scanned.
+The file is validated before anything connects. Errors name the file and line, e.g. `causewalk.yaml:12: environment production, target 2: set exactly one of ssh, context or local: true`. Unknown fields are errors, so typos do not silently change what is scanned.
 
 ## Snapshots
 
-`stackdoctor snapshot create` stores snapshots on this machine only, never on a target:
+`causewalk snapshot create` stores snapshots on this machine only, never on a target:
 
-- `$XDG_DATA_HOME/stackdoctor/snapshots/` if set, else `~/Library/Application Support/stackdoctor/snapshots/` on macOS and `~/.local/share/stackdoctor/snapshots/` elsewhere;
+- `$XDG_DATA_HOME/causewalk/snapshots/` if set, else `~/Library/Application Support/causewalk/snapshots/` on macOS and `~/.local/share/causewalk/snapshots/` elsewhere;
 - one directory per workspace (`default` outside a workspace), one gzip-compressed JSON file per snapshot, mode 0600.
 
 They are redacted before they are written and hold no logs. `snapshot list`, `snapshot show NAME`, `snapshot delete NAME` manage them; a name used in two workspaces is written `WORKSPACE/NAME`.

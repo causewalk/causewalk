@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// DiffSchemaVersion is the version of the Diff JSON (stackdoctor diff -o json).
+// DiffSchemaVersion is the version of the Diff JSON (causewalk diff -o json).
 const DiffSchemaVersion = 1
 
 // Diff is the semantic difference between two reports, usually two

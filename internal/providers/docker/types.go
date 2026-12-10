@@ -1,6 +1,6 @@
 package docker
 
-// The types below mirror only the Docker Engine API fields StackDoctor reads.
+// The types below mirror only the Docker Engine API fields Causewalk reads.
 // Unknown fields are ignored, which keeps us compatible across API versions.
 
 // Version is the response of GET /version.

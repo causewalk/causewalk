@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Version is the snapshot file format version.
@@ -72,17 +72,17 @@ func New(name string, r model.Report) Snapshot {
 // DefaultName names a snapshot after its time, e.g. 20261210-140305.
 func DefaultName(t time.Time) string { return t.Local().Format("20060102-150405") }
 
-// Dir returns the snapshot directory: $XDG_DATA_HOME/stackdoctor/snapshots,
-// else ~/Library/Application Support/stackdoctor/snapshots on macOS and
-// ~/.local/share/stackdoctor/snapshots elsewhere.
+// Dir returns the snapshot directory: $XDG_DATA_HOME/causewalk/snapshots,
+// else ~/Library/Application Support/causewalk/snapshots on macOS and
+// ~/.local/share/causewalk/snapshots elsewhere.
 func Dir(getenv func(string) string, home, goos string) string {
 	if x := getenv("XDG_DATA_HOME"); x != "" && filepath.IsAbs(x) {
-		return filepath.Join(x, "stackdoctor", "snapshots")
+		return filepath.Join(x, "causewalk", "snapshots")
 	}
 	if goos == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", "stackdoctor", "snapshots")
+		return filepath.Join(home, "Library", "Application Support", "causewalk", "snapshots")
 	}
-	return filepath.Join(home, ".local", "share", "stackdoctor", "snapshots")
+	return filepath.Join(home, ".local", "share", "causewalk", "snapshots")
 }
 
 // Store keeps snapshots as <dir>/<workspace>/<name>.json.gz, mode 0600.
@@ -208,7 +208,7 @@ func (s Store) Find(ref string) (Entry, error) {
 		path := filepath.Join(s.Dir, ws, name+Ext)
 		info, err := os.Stat(path)
 		if err != nil {
-			return Entry{}, fmt.Errorf("no snapshot %s (see `stackdoctor snapshot list`)", ref)
+			return Entry{}, fmt.Errorf("no snapshot %s (see `causewalk snapshot list`)", ref)
 		}
 		sn, err := read(path)
 		return Entry{Workspace: ws, Name: name, Path: path, Size: info.Size(), Snapshot: sn}, err
@@ -225,7 +225,7 @@ func (s Store) Find(ref string) (Entry, error) {
 	}
 	switch len(found) {
 	case 0:
-		return Entry{}, fmt.Errorf("no snapshot %s (see `stackdoctor snapshot list`)", ref)
+		return Entry{}, fmt.Errorf("no snapshot %s (see `causewalk snapshot list`)", ref)
 	case 1:
 		return found[0], found[0].Err
 	default:
@@ -268,7 +268,7 @@ func read(path string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("read snapshot %s: %w", path, err)
 	}
 	if sn.SnapshotVersion != Version {
-		return Snapshot{}, fmt.Errorf("snapshot %s has format version %d; this StackDoctor reads version %d", path, sn.SnapshotVersion, Version)
+		return Snapshot{}, fmt.Errorf("snapshot %s has format version %d; this Causewalk reads version %d", path, sn.SnapshotVersion, Version)
 	}
 	return sn, nil
 }

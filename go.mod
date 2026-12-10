@@ -1,4 +1,4 @@
-module github.com/stackdoctor/stackdoctor
+module github.com/causewalk/causewalk
 
 go 1.26.0
 

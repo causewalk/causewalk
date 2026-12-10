@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 const sample = `# shop infrastructure
@@ -33,7 +33,7 @@ environments:
 
 func TestParseWorkspace(t *testing.T) {
 	t.Parallel()
-	w, err := ParseWorkspace("stackdoctor.yaml", []byte(sample))
+	w, err := ParseWorkspace("causewalk.yaml", []byte(sample))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,13 +72,13 @@ func TestParseWorkspaceErrors(t *testing.T) {
 		{"no name", "environments: {a: {targets: [x]}}", "missing `workspace: <name>`"},
 		{"bad name", "workspace: 'a b'\nenvironments: {a: {targets: [x]}}", "invalid workspace name"},
 		{"no environments", "workspace: w", "no environments defined"},
-		{"environments as list", "workspace: w\nenvironments:\n  - prod", "stackdoctor.yaml:3: environments must be a mapping"},
+		{"environments as list", "workspace: w\nenvironments:\n  - prod", "causewalk.yaml:3: environments must be a mapping"},
 		{"unknown top-level key", "workspace: w\nservices: {}\nenvironments: {a: {targets: [x]}}", "field services not found"},
 		{"read_only cannot be set", "workspace: w\nsettings:\n  read_only: false\nenvironments: {a: {targets: [x]}}", "field read_only not found"},
 		{"timeout", "workspace: w\nsettings: {timeout: 1h}\nenvironments: {a: {targets: [x]}}", "settings.timeout"},
 		{"concurrency", "workspace: w\nsettings: {concurrency: 0}\nenvironments: {a: {targets: [x]}}", "settings.concurrency 0"},
 		{"empty environment", "workspace: w\nenvironments:\n  prod:\n    targets: []", "environment prod has no targets"},
-		{"two connections", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - name: a\n        ssh: a\n        local: true", "stackdoctor.yaml:5: environment prod, target 1: set exactly one of ssh, context or local"},
+		{"two connections", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - name: a\n        ssh: a\n        local: true", "causewalk.yaml:5: environment prod, target 1: set exactly one of ssh, context or local"},
 		{"missing name", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - ssh: a", "missing name"},
 		{"local reserved", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: local, ssh: a}", `"local" is reserved`},
 		{"unknown provider", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: a, ssh: a, providers: [k8s]}", `unknown provider "k8s"`},
@@ -88,7 +88,7 @@ func TestParseWorkspaceErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := ParseWorkspace("stackdoctor.yaml", []byte(tt.src))
+			_, err := ParseWorkspace("causewalk.yaml", []byte(tt.src))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("error %v, want %q", err, tt.want)
 			}
@@ -104,7 +104,7 @@ func TestFindWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, err := FindWorkspace(deep); err != nil || got != "" {
-		// A stackdoctor.yaml above the temp dir would make this flaky; there is none in CI.
+		// A causewalk.yaml above the temp dir would make this flaky; there is none in CI.
 		t.Skipf("found %q above the temp dir (%v)", got, err)
 	}
 	want := filepath.Join(root, "a", WorkspaceFile)

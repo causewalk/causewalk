@@ -1,7 +1,7 @@
 {
   "$defs": {
     "CapabilityGap": {
-      "description": "CapabilityGap records something StackDoctor could not check, and why. It is not an error: partial visibility is normal.",
+      "description": "CapabilityGap records something Causewalk could not check, and why. It is not an error: partial visibility is normal.",
       "properties": {
         "check": {
           "type": "string"
@@ -26,7 +26,7 @@
       "type": "object"
     },
     "Confidence": {
-      "description": "Confidence expresses how sure StackDoctor is about a finding or an edge.",
+      "description": "Confidence expresses how sure Causewalk is about a finding or an edge.",
       "enum": [
         "low",
         "medium",
@@ -327,7 +327,7 @@
       "type": "object"
     },
     "DockerEngine": {
-      "description": "DockerEngine describes the Docker daemon StackDoctor connected to.",
+      "description": "DockerEngine describes the Docker daemon Causewalk connected to.",
       "properties": {
         "api_version": {
           "type": "string"
@@ -1333,7 +1333,7 @@
       "type": "string"
     },
     "Step": {
-      "description": "Step is a recommended or verification step. StackDoctor never executes steps.",
+      "description": "Step is a recommended or verification step. Causewalk never executes steps.",
       "properties": {
         "command": {
           "description": "Command is an optional command the user may run manually.",
@@ -1424,10 +1424,13 @@
       "type": "string"
     }
   },
-  "$id": "urn:stackdoctor:report:v1",
+  "$id": "urn:causewalk:report:v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Report is the envelope of every machine-readable StackDoctor output (scan, diagnose, snapshot). Sections that a command does not produce are empty.",
+  "description": "Report is the envelope of every machine-readable Causewalk output (scan, diagnose, snapshot). Sections that a command does not produce are empty.",
   "properties": {
+    "causewalk_version": {
+      "type": "string"
+    },
     "edges": {
       "items": {
         "$ref": "#/$defs/Edge"
@@ -1476,9 +1479,6 @@
       },
       "type": "array"
     },
-    "stackdoctor_version": {
-      "type": "string"
-    },
     "targets": {
       "items": {
         "type": "string"
@@ -1491,11 +1491,11 @@
   },
   "required": [
     "schema_version",
-    "stackdoctor_version",
+    "causewalk_version",
     "generated_at",
     "targets",
     "services"
   ],
-  "title": "StackDoctor report",
+  "title": "Causewalk report",
   "type": "object"
 }

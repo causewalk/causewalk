@@ -11,7 +11,7 @@ const (
 	ObsContainerState = "container.state"
 )
 
-// DockerEngine describes the Docker daemon StackDoctor connected to.
+// DockerEngine describes the Docker daemon Causewalk connected to.
 type DockerEngine struct {
 	Context string `json:"context,omitempty"`
 	Host    string `json:"host"`

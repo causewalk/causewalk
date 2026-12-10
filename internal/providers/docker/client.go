@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
+	"github.com/causewalk/causewalk/internal/connection"
 )
 
 // maxResponseBytes bounds every Docker API response we read.

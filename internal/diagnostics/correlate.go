@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Time windows used by correlation (ARCHITECTURE.md §7.2).
@@ -43,7 +43,7 @@ const (
 //     the weakest of the cause's confidence, the edge's and the timing's.
 //   - Root cause: a finding that nothing explains and that is not a pure symptom.
 //     A symptom with no identified cause stays RootCause=false: its cause is
-//     somewhere StackDoctor cannot see.
+//     somewhere Causewalk cannot see.
 func Correlate(findings []model.Finding, edges []model.Edge) []model.Finding {
 	fs := make([]model.Finding, len(findings))
 	copy(fs, findings)

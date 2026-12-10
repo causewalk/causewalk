@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // hostData is what the linux provider observed on one target.

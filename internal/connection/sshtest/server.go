@@ -1,5 +1,5 @@
 // Package sshtest is an in-process SSH server for tests. It supports what
-// StackDoctor uses: public-key auth, unix socket forwarding
+// Causewalk uses: public-key auth, unix socket forwarding
 // (direct-streamlocal), TCP forwarding (direct-tcpip, for ProxyJump) and the
 // allowlisted `docker system dial-stdio` command.
 package sshtest

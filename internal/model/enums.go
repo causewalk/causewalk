@@ -49,7 +49,7 @@ func (s *Severity) UnmarshalText(b []byte) error {
 	return err
 }
 
-// Confidence expresses how sure StackDoctor is about a finding or an edge.
+// Confidence expresses how sure Causewalk is about a finding or an edge.
 type Confidence string
 
 // Confidence levels, lowest first.
@@ -170,7 +170,7 @@ func (e *EdgeSource) UnmarshalText(b []byte) error {
 	return err
 }
 
-// ConnectionType is how StackDoctor reaches a target.
+// ConnectionType is how Causewalk reaches a target.
 type ConnectionType string
 
 // Connection types.

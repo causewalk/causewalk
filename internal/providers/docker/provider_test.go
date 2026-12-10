@@ -9,11 +9,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
 )
 
 var fixedNow = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
@@ -42,7 +42,7 @@ func TestProviderDiscoverAndCollect(t *testing.T) {
 	})
 	d.Add(dockertest.Fixture{
 		ID: "bbb222", Name: "kfks-backend-1", Image: "my-company/backend:1.5.0", Status: "running", Health: "unhealthy",
-		Labels: map[string]string{"com.docker.compose.project": "kfks", "stackdoctor.type": "spring-boot"},
+		Labels: map[string]string{"com.docker.compose.project": "kfks", "causewalk.type": "spring-boot"},
 		Ports: map[string][]map[string]string{
 			"8080/tcp": {{"HostIp": "0.0.0.0", "HostPort": "8080"}, {"HostIp": "::", "HostPort": "8080"}},
 			"9090/tcp": nil,
@@ -77,7 +77,7 @@ func TestProviderDiscoverAndCollect(t *testing.T) {
 		t.Errorf("redis service = %+v", redis)
 	}
 	if _, leaked := redis.Labels["secret.token"]; leaked {
-		t.Error("non-compose/stackdoctor labels must not be copied")
+		t.Error("non-compose/causewalk labels must not be copied")
 	}
 
 	obs, gaps, err := p.Collect(ctx, local, conn, svcs, discovery.CollectOptions{Concurrency: 2})
@@ -140,7 +140,7 @@ func TestProviderDiscoverAndCollect(t *testing.T) {
 
 func TestProviderUnreachable(t *testing.T) {
 	t.Parallel()
-	p := docker.New(envFor("unix:///nonexistent/stackdoctor-test.sock"), nil)
+	p := docker.New(envFor("unix:///nonexistent/causewalk-test.sock"), nil)
 	defer p.Close()
 	_, _, err := p.Applies(context.Background(), local, connection.NewLocal())
 	if !errors.Is(err, docker.ErrDaemonUnreachable) {

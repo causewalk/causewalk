@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "stackdoctor_version": "0.1.0",
+  "causewalk_version": "0.1.0",
   "generated_at": "2026-12-09T09:30:05Z",
   "workspace": "kfks",
   "targets": [
@@ -33,7 +33,7 @@
       "compose_service": "backend",
       "image": "my-company/backend:1.5.0",
       "labels": {
-        "stackdoctor.type": "spring-boot"
+        "causewalk.type": "spring-boot"
       },
       "meta": {
         "env": {

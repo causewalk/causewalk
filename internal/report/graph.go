@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Link is every edge between one ordered pair of services, collapsed for
@@ -188,7 +188,7 @@ func GraphDOT(w io.Writer, r model.Report) error {
 	p := &printer{w: w}
 	links := Links(r.Edges)
 	byTarget, targets := graphNodes(r, links)
-	p.line("digraph stackdoctor {")
+	p.line("digraph causewalk {")
 	p.line("  rankdir=LR;")
 	p.line(`  node [shape=box, style=rounded, fontname="Helvetica"];`)
 	p.line(`  edge [fontname="Helvetica", fontsize=10];`)

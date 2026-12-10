@@ -3,7 +3,7 @@ package discovery
 import (
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func TestRepository(t *testing.T) {
@@ -50,10 +50,10 @@ func TestClassify(t *testing.T) {
 		{"registry.example.com/mirror/postgres:17", nil, "postgres", model.TypeFromImage},
 		{"quay.io/keycloak/keycloak:26", nil, "keycloak", model.TypeFromImage},
 		// Label wins, and is normalised
-		{"my-company/backend:latest", map[string]string{"stackdoctor.type": " Spring-Boot "}, "spring-boot", model.TypeFromLabel},
-		{"postgres:18", map[string]string{"stackdoctor.type": "timescale"}, "timescale", model.TypeFromLabel},
+		{"my-company/backend:latest", map[string]string{"causewalk.type": " Spring-Boot "}, "spring-boot", model.TypeFromLabel},
+		{"postgres:18", map[string]string{"causewalk.type": "timescale"}, "timescale", model.TypeFromLabel},
 		// Invalid label value is ignored
-		{"redis:8", map[string]string{"stackdoctor.type": "rm -rf /"}, "redis", model.TypeFromImage},
+		{"redis:8", map[string]string{"causewalk.type": "rm -rf /"}, "redis", model.TypeFromImage},
 		// Heuristic
 		{"acme/custom-postgres:1", nil, "postgres", model.TypeFromHeuristic},
 		{"acme/redis_cache:1", nil, "redis", model.TypeFromHeuristic},

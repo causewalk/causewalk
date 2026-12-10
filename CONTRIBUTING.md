@@ -1,6 +1,6 @@
-# Contributing to StackDoctor
+# Contributing to Causewalk
 
-Thanks for helping! StackDoctor is early, so the most valuable contributions right now are **diagnostic rules with real-world failure scenarios** and feedback on the design docs.
+Thanks for helping! Causewalk is early, so the most valuable contributions right now are **diagnostic rules with real-world failure scenarios** and feedback on the design docs.
 
 ## Before you start
 
@@ -13,7 +13,7 @@ Thanks for helping! StackDoctor is early, so the most valuable contributions rig
 Requirements: Go 1.23+, [golangci-lint](https://golangci-lint.run/) v2, Docker (only for e2e tests).
 
 ```bash
-make build   # bin/stackdoctor
+make build   # bin/causewalk
 make check   # lint + test + rules: must pass before opening a PR
 make e2e     # optional, needs Docker
 ```

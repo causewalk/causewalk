@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Instructions for AI coding agents (Claude Code, Codex, …) and humans working on StackDoctor.
+Instructions for AI coding agents (Claude Code, Codex, …) and humans working on Causewalk.
 Read this file first, then [ARCHITECTURE.md](ARCHITECTURE.md). Product intent is in [PRD.md](PRD.md); what to build next is in [ROADMAP.md](ROADMAP.md).
 
 ## 1. What this project is
 
-StackDoctor is a **local-first, agentless, read-only infrastructure diagnostic engine** written in Go. It discovers services (Docker, Linux, Postgres, Redis…), builds a dependency graph, and runs a deterministic rule + correlation engine to find the **root cause** of failures. It has three frontends — CLI, TUI, MCP — over one core engine.
+Causewalk is a **local-first, agentless, read-only infrastructure diagnostic engine** written in Go. It discovers services (Docker, Linux, Postgres, Redis…), builds a dependency graph, and runs a deterministic rule + correlation engine to find the **root cause** of failures. It has three frontends — CLI, TUI, MCP — over one core engine.
 
 ## 2. Non-negotiable invariants
 
@@ -25,7 +25,7 @@ Breaking any of these is a blocker in review. If a task seems to require breakin
 ## 3. Commands
 
 ```bash
-make build        # go build -o bin/stackdoctor ./cmd/stackdoctor
+make build        # go build -o bin/causewalk ./cmd/causewalk
 make test         # go test ./... (unit + scenario/golden tests)
 make lint         # golangci-lint run
 make rules        # validate all rules/ YAML against the schema
@@ -39,7 +39,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 
 | Path | What lives there |
 |---|---|
-| `cmd/stackdoctor/` | `main.go` only |
+| `cmd/causewalk/` | `main.go` only |
 | `internal/model/` | Core types; the JSON output schema. No internal imports. |
 | `internal/connection/` | local / ssh / docker-context connections, command allowlist; `sshtest/` in-process SSH server |
 | `internal/config/` | User config file (saved targets) |
@@ -69,7 +69,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 
 ## 6. How to add a diagnostic rule (most common task)
 
-1. Prefer YAML. Create `rules/builtin/<provider>/<name>.yaml`; `id` is `<provider>.<kebab-name>` and must be unique. `stackdoctor rules validate <file>` checks it.
+1. Prefer YAML. Create `rules/builtin/<provider>/<name>.yaml`; `id` is `<provider>.<kebab-name>` and must be unique. `causewalk rules validate <file>` checks it.
 2. Use only supported matchers (ARCHITECTURE §7.1). If you need more logic, write a Go `Detector` in `internal/providers/<name>/detectors.go` (add it to that package's `Detectors()`) instead of extending the DSL ad hoc. Detectors need scenarios too.
 3. Set `role: cause | symptom | either` correctly — correlation depends on it.
 4. Recommendations must be **safe and ordered**: backup before any data-touching step; no destructive command without a preceding backup/verify step; mark commands clearly as "run manually".

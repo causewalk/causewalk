@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Labels read for declared dependencies.
@@ -15,11 +15,11 @@ const (
 	LabelComposeDependsOn = "com.docker.compose.depends_on"
 	// LabelDependsOn lets users declare dependencies Compose does not know about:
 	// "postgres,redis,kafka" (compose service names or container names).
-	LabelDependsOn = "stackdoctor.depends-on"
+	LabelDependsOn = "causewalk.depends-on"
 )
 
 // InferDeclared derives dependency edges from declarations on services:
-// Compose depends_on and stackdoctor.depends-on labels. Names are resolved on the
+// Compose depends_on and causewalk.depends-on labels. Names are resolved on the
 // same target: first the same Compose project, then a unique Compose service name
 // on the target, then a container name. A Compose service with several replicas
 // yields one edge per replica. Unresolvable names are returned, not guessed.

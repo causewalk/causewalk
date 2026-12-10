@@ -1,2 +1,2 @@
-// Package config loads user and workspace (stackdoctor.yaml) configuration.
+// Package config loads user and workspace (causewalk.yaml) configuration.
 package config

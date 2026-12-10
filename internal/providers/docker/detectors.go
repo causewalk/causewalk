@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Detectors returns the Docker provider's Go detectors, for logic that needs the
@@ -30,7 +30,7 @@ func (DependencyNotRunning) Info() diagnostics.DetectorInfo {
 		ID:   "docker.dependency-not-running",
 		Name: "Dependency is not running",
 		Description: "A service that running services depend on (Compose depends_on or the " +
-			"stackdoctor.depends-on label) is stopped, was never started or is paused, without " +
+			"causewalk.depends-on label) is stopped, was never started or is paused, without " +
 			"having crashed. Its dependents will fail to connect to it.",
 		Severity:   model.SeverityError,
 		Confidence: model.ConfidenceHigh,
@@ -43,7 +43,7 @@ func (DependencyNotRunning) Info() diagnostics.DetectorInfo {
 var dependencyNotRunningSteps = []model.Step{
 	{Text: "Find out why <container> is not running: stopped by someone, never started after a deploy, or paused."},
 	{Text: "Check its last state and when it stopped.", Command: "docker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}' <container>"},
-	{Text: "If it should be running, start it the way it is normally deployed (e.g. docker compose up -d <service>); StackDoctor does not start anything."},
+	{Text: "If it should be running, start it the way it is normally deployed (e.g. docker compose up -d <service>); Causewalk does not start anything."},
 }
 
 var dependencyNotRunningVerify = []model.Step{

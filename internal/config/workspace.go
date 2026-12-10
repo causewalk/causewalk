@@ -13,12 +13,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // WorkspaceFile is the name of the workspace file, found by walking up from
 // the working directory like .git.
-const WorkspaceFile = "stackdoctor.yaml"
+const WorkspaceFile = "causewalk.yaml"
 
 // Limits for workspace settings.
 const (
@@ -27,7 +27,7 @@ const (
 	MaxConcurrency = 32
 )
 
-// Workspace is a parsed stackdoctor.yaml. It only says which targets exist
+// Workspace is a parsed causewalk.yaml. It only says which targets exist
 // and how to reach them; it holds no secrets, and nothing in it is used
 // unless the user selects an environment (--env) or a target by name (-t).
 type Workspace struct {
@@ -73,7 +73,7 @@ func (w Workspace) EnvNames() []string {
 }
 
 // FindWorkspace walks up from dir to the filesystem root and returns the
-// first stackdoctor.yaml, or "" when there is none.
+// first causewalk.yaml, or "" when there is none.
 func FindWorkspace(dir string) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {

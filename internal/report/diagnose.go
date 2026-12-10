@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // maxEvidenceText cuts long log lines in the terminal; JSON keeps them whole.
@@ -102,7 +102,7 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	}
 	if len(unexplained) > 0 {
 		p.line("")
-		p.line("%s %s", st.bold("Problems with no visible cause"), st.dim("(the cause may be outside what StackDoctor can see)"))
+		p.line("%s %s", st.bold("Problems with no visible cause"), st.dim("(the cause may be outside what Causewalk can see)"))
 		p.line("")
 		for i, f := range unexplained {
 			if i > 0 {

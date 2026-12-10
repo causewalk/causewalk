@@ -27,7 +27,7 @@ type Conn interface {
 	Close() error
 }
 
-// Local is a connection to the machine StackDoctor runs on.
+// Local is a connection to the machine Causewalk runs on.
 type Local struct {
 	dialer net.Dialer
 }

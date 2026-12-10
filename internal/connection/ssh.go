@@ -131,7 +131,7 @@ func dialHop(ctx context.Context, via *ssh.Client, d SSHDestination, opt SSHOpti
 		HostKeyCallback:   hostKey,
 		HostKeyAlgorithms: algos,
 		Timeout:           10 * time.Second,
-		ClientVersion:     "SSH-2.0-StackDoctor",
+		ClientVersion:     "SSH-2.0-Causewalk",
 	}
 
 	var raw net.Conn
@@ -276,7 +276,7 @@ func recordHostKey(file, hostname string, key ssh.PublicKey) error {
 }
 
 // authMethods collects ssh-agent keys and unencrypted identity files.
-// Encrypted keys are skipped with a note: StackDoctor never asks for or stores
+// Encrypted keys are skipped with a note: Causewalk never asks for or stores
 // passphrases; load such keys into ssh-agent instead.
 func authMethods(d SSHDestination, env SSHEnv) ([]ssh.AuthMethod, []string, func()) {
 	var (

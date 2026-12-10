@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func finding(rule, service string, sev model.Severity, role model.Role, at time.Time) model.Finding {

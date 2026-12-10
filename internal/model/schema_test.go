@@ -228,9 +228,9 @@ func generateSchema() ([]byte, error) {
 	}
 	schema := map[string]any{
 		"$schema":     "https://json-schema.org/draft/2020-12/schema",
-		"$id":         fmt.Sprintf("urn:stackdoctor:report:v%d", SchemaVersion),
-		"title":       "StackDoctor report",
-		"description": "Envelope of every machine-readable StackDoctor output (scan, diagnose, snapshots, MCP). Generated from internal/model; see docs/output.md.",
+		"$id":         fmt.Sprintf("urn:causewalk:report:v%d", SchemaVersion),
+		"title":       "Causewalk report",
+		"description": "Envelope of every machine-readable Causewalk output (scan, diagnose, snapshots, MCP). Generated from internal/model; see docs/output.md.",
 		"$defs":       g.defs,
 	}
 	for k, v := range root {

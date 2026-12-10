@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
 )
 
 // aofStack is the PRD incident as a fake daemon: Redis AOF corruption in a restart
@@ -23,7 +23,7 @@ func aofStack(t *testing.T) *dockertest.Daemon {
 		dockertest.LogEntry{At: now.Add(-6 * time.Minute), Stream: "stdout", Text: "1:M 09 Dec 2026 09:54:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>"},
 	)
 	backend := compose("kfks", "backend", "1")
-	backend["stackdoctor.type"] = "spring-boot"
+	backend["causewalk.type"] = "spring-boot"
 	backend["com.docker.compose.depends_on"] = "redis:service_started:false,postgres:service_healthy:false"
 	d.Add(dockertest.Fixture{ID: "b1", Name: "kfks-backend-1", Image: "acme/backend:1.5.0", Status: "running", Health: "unhealthy", Labels: backend,
 		Env: []string{

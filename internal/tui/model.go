@@ -10,8 +10,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 // screen is what fills the main area.
@@ -21,8 +21,8 @@ const (
 	screenServices screen = iota // tree + preview of the selected service
 	screenDetail                 // full detail of one service
 	screenLogs                   // all collected logs of one service
-	screenFindings               // the diagnosis, as `stackdoctor diagnose` prints it
-	screenGraph                  // the dependency graph, as `stackdoctor graph --evidence` prints it
+	screenFindings               // the diagnosis, as `causewalk diagnose` prints it
+	screenGraph                  // the dependency graph, as `causewalk graph --evidence` prints it
 )
 
 // previewLogLines is how many log lines the preview and detail screens show.
@@ -340,12 +340,12 @@ func (m Model) View() tea.View {
 	lines = fit(lines, m.bodyHeight())
 	v := tea.NewView(m.header() + "\n" + strings.Join(lines, "\n") + "\n" + m.footer())
 	v.AltScreen = true
-	v.WindowTitle = "StackDoctor"
+	v.WindowTitle = "Causewalk"
 	return v
 }
 
 func (m Model) header() string {
-	title := "StackDoctor"
+	title := "Causewalk"
 	switch m.screen {
 	case screenDetail:
 		title += " · service"
@@ -469,7 +469,7 @@ func (m Model) helpView() string {
 		{"PgUp PgDn  g G", "page / top / bottom"},
 		{"Enter", "service details: state, dependencies, findings, recent logs"},
 		{"l", "all collected logs of the service"},
-		{"D", "diagnosis: root-cause candidates, as `stackdoctor diagnose` prints them"},
+		{"D", "diagnosis: root-cause candidates, as `causewalk diagnose` prints them"},
 		{"m", "dependency map: who depends on whom, with source and confidence"},
 		{"S", "services tree"},
 		{"Esc", "back"},
@@ -483,7 +483,7 @@ func (m Model) helpView() string {
 		fmt.Fprintf(&b, "  %-16s %s\n", r[0], r[1])
 	}
 	b.WriteString("\n" + m.dim("Markers: ‼ critical  ✗ error  ! warning  i info") + "\n")
-	b.WriteString(m.dim("StackDoctor is read-only: nothing here changes your targets. Findings are candidates; verify before acting.") + "\n\n")
+	b.WriteString(m.dim("Causewalk is read-only: nothing here changes your targets. Findings are candidates; verify before acting.") + "\n\n")
 	b.WriteString(m.dim("Press any key to close."))
 	return strings.Join(wrap(b.String(), m.width), "\n")
 }

@@ -7,5 +7,5 @@ coverage.*
 .idea/
 .vscode/
 # Local workspace state and recordings may contain infrastructure details
-.stackdoctor/
+.causewalk/
 *.local.yaml

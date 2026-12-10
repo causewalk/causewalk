@@ -15,9 +15,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/connection/sshtest"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/connection/sshtest"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
 )
 
 // sshFixture is a remote host (test SSH server in front of a fake Docker
@@ -69,7 +69,7 @@ func newSSHFixtureExec(t *testing.T, trusted bool, exec map[string]sshtest.ExecR
 	dd.sshEnv = func() (connection.SSHEnv, error) {
 		return connection.SSHEnv{Home: home, LocalUser: "tester", Getenv: func(string) string { return "" }}, nil
 	}
-	cfg := filepath.Join(home, ".config", "stackdoctor", "config.yaml")
+	cfg := filepath.Join(home, ".config", "causewalk", "config.yaml")
 	dd.configPath = func() (string, error) { return cfg, nil }
 	return &sshFixture{srv: srv, home: home, deps: dd}
 }

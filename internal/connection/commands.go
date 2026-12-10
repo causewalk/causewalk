@@ -18,7 +18,7 @@ type CommandID string
 const (
 	// CmdDockerDialStdio proxies stdin/stdout to the Docker daemon socket on
 	// the target. It is how the Docker CLI itself reaches ssh:// hosts. It is
-	// read-only on its own: it only carries the HTTP requests StackDoctor's
+	// read-only on its own: it only carries the HTTP requests Causewalk's
 	// GET-only Docker client sends. Used when the SSH server refuses socket
 	// forwarding (AllowStreamLocalForwarding no).
 	CmdDockerDialStdio CommandID = "docker.dial-stdio"

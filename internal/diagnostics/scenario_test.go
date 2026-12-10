@@ -12,12 +12,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/graph"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
-	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
-	"github.com/stackdoctor/stackdoctor/rules"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/graph"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker"
+	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/rules"
 )
 
 // Scenario files live in testdata/scenarios/<rule-id>/<case>/scenario.yaml.

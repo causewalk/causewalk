@@ -1,6 +1,6 @@
 // Package config reads and writes the user config file
-// ($XDG_CONFIG_HOME/stackdoctor/config.yaml), which holds the targets added
-// with `stackdoctor target add`. It never holds secrets.
+// ($XDG_CONFIG_HOME/causewalk/config.yaml), which holds the targets added
+// with `causewalk target add`. It never holds secrets.
 package config
 
 import (
@@ -15,7 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // File is the user config.
@@ -23,13 +23,13 @@ type File struct {
 	Targets []model.Target `yaml:"targets"`
 }
 
-// Path returns the user config path: $XDG_CONFIG_HOME/stackdoctor/config.yaml,
-// or ~/.config/stackdoctor/config.yaml.
+// Path returns the user config path: $XDG_CONFIG_HOME/causewalk/config.yaml,
+// or ~/.config/causewalk/config.yaml.
 func Path(getenv func(string) string, home string) string {
 	if x := getenv("XDG_CONFIG_HOME"); x != "" && filepath.IsAbs(x) {
-		return filepath.Join(x, "stackdoctor", "config.yaml")
+		return filepath.Join(x, "causewalk", "config.yaml")
 	}
-	return filepath.Join(home, ".config", "stackdoctor", "config.yaml")
+	return filepath.Join(home, ".config", "causewalk", "config.yaml")
 }
 
 // Load reads the config; a missing file is an empty config.
@@ -79,7 +79,7 @@ func (f *File) Add(t model.Target) error {
 		return errors.New(`"local" is reserved for this machine`)
 	}
 	if _, ok := f.Find(t.Name); ok {
-		return fmt.Errorf("target %s already exists; remove it first with `stackdoctor target remove %s`", t.Name, t.Name)
+		return fmt.Errorf("target %s already exists; remove it first with `causewalk target remove %s`", t.Name, t.Name)
 	}
 	f.Targets = append(f.Targets, t)
 	return nil
@@ -101,7 +101,7 @@ func (f File) Save(path string) error {
 		return fmt.Errorf("create config directory: %w", err)
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# StackDoctor user config. Edit with `stackdoctor target add|remove`.\n")
+	buf.WriteString("# Causewalk user config. Edit with `causewalk target add|remove`.\n")
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(f); err != nil {

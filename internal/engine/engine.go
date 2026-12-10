@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/diagnostics"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/graph"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/security"
-	"github.com/stackdoctor/stackdoctor/internal/snapshot"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/graph"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/security"
+	"github.com/causewalk/causewalk/internal/snapshot"
 )
 
 // Stages recorded in model.TargetError.
@@ -97,7 +97,7 @@ type ScanRequest struct {
 	// snapshots and diffs.
 	Config bool
 	// Workspace and Environment label the report when targets come from a
-	// stackdoctor.yaml environment.
+	// causewalk.yaml environment.
 	Workspace, Environment string
 }
 
@@ -408,7 +408,7 @@ func providerEnabled(t model.Target, name string) bool {
 }
 
 // UnreachableEverywhere reports whether every target in the report failed to connect,
-// i.e. StackDoctor saw nothing at all (CLI exit code 3).
+// i.e. Causewalk saw nothing at all (CLI exit code 3).
 func UnreachableEverywhere(r model.Report) bool {
 	if len(r.Targets) == 0 {
 		return false

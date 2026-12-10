@@ -15,7 +15,7 @@ func TestRun(t *testing.T) {
 		wantStdout string
 		wantStderr string
 	}{
-		{name: "version", args: []string{"version"}, wantCode: ExitOK, wantStdout: "stackdoctor dev"},
+		{name: "version", args: []string{"version"}, wantCode: ExitOK, wantStdout: "causewalk dev"},
 		{name: "no args prints help", args: nil, wantCode: ExitOK, wantStdout: "Stop guessing. Start diagnosing."},
 		{name: "unknown command", args: []string{"nope"}, wantCode: ExitUsage, wantStderr: "unknown command"},
 		{name: "unknown flag", args: []string{"--nope"}, wantCode: ExitUsage, wantStderr: "unknown flag"},

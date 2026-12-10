@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/stackdoctor/stackdoctor/internal/config"
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/config"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // contextsFS holds a docker config with the given contexts (name → endpoint).
@@ -121,7 +121,7 @@ func TestImportNoDockerContexts(t *testing.T) {
 }
 
 // A docker-context target whose context points at ssh:// is scanned over
-// StackDoctor's own SSH, whether it comes from -t, --env or a saved target.
+// Causewalk's own SSH, whether it comes from -t, --env or a saved target.
 func TestSSHContextTargetsBecomeSSH(t *testing.T) {
 	t.Parallel()
 	d, cfg := contextDeps(t, "", map[string]string{
@@ -135,7 +135,7 @@ func TestSSHContextTargetsBecomeSSH(t *testing.T) {
 	if err := f.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	ws := filepath.Join(t.TempDir(), "stackdoctor.yaml")
+	ws := filepath.Join(t.TempDir(), "causewalk.yaml")
 	if err := os.WriteFile(ws, []byte("workspace: shop\nenvironments:\n  prod:\n    targets:\n      - {name: edge, context: remote}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -7,27 +7,27 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/report"
-	"github.com/stackdoctor/stackdoctor/internal/tui"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/report"
+	"github.com/causewalk/causewalk/internal/tui"
 )
 
 // errNotInteractive is returned when the TUI is asked for without a terminal.
-var errNotInteractive = errors.New("the TUI needs an interactive terminal; use `stackdoctor scan` or `stackdoctor diagnose` in scripts and pipes")
+var errNotInteractive = errors.New("the TUI needs an interactive terminal; use `causewalk scan` or `causewalk diagnose` in scripts and pipes")
 
 func newTUICmd(d deps) *cobra.Command {
 	var f collectFlags
 	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Explore services, logs and findings interactively",
-		Long: "The TUI scans and diagnoses like `stackdoctor diagnose`, then lets you browse\n" +
+		Long: "The TUI scans and diagnoses like `causewalk diagnose`, then lets you browse\n" +
 			"the workspace: targets, hosts and services in a tree, each service's state,\n" +
 			"dependencies, findings and logs, and the full diagnosis.\n\n" +
 			"Keys: ↑↓ move · Enter details · l logs · D diagnosis · S services · r rescan ·\n" +
 			"? help · q quit. It is read-only like every other command.\n\n" +
-			"Running `stackdoctor` without arguments in a terminal opens the TUI.",
-		Example: "  stackdoctor tui\n  stackdoctor tui -t prod-app --since 2h",
+			"Running `causewalk` without arguments in a terminal opens the TUI.",
+		Example: "  causewalk tui\n  causewalk tui -t prod-app --since 2h",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return d.tui(cmd.Context(), &f)

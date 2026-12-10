@@ -44,7 +44,7 @@ func exampleReport(t *testing.T) Report {
 		{
 			ID: backend, Target: "prod-app", Name: "backend", Kind: KindContainer,
 			Type: "spring-boot", TypeSource: TypeFromLabel, Project: "kfks", ComposeService: "backend", Image: "my-company/backend:1.5.0",
-			Labels: map[string]string{"stackdoctor.type": "spring-boot"},
+			Labels: map[string]string{"causewalk.type": "spring-boot"},
 			Meta:   map[string]any{"env": map[string]any{"REDIS_HOST": "redis", "REDIS_PASSWORD": "****"}},
 		},
 	}

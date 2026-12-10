@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 // Colour modes for --color.

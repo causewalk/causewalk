@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 // Provider is a pluggable module for one technology (Docker, Linux, Postgres…).

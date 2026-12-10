@@ -1,5 +1,5 @@
-BINARY  := stackdoctor
-PKG     := github.com/stackdoctor/stackdoctor
+BINARY  := causewalk
+PKG     := github.com/causewalk/causewalk
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -12,8 +12,8 @@ LDFLAGS := -s -w \
 
 all: check build
 
-build: ## Build bin/stackdoctor
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/stackdoctor
+build: ## Build bin/causewalk
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/causewalk
 
 test: ## Unit and scenario tests
 	go test -race ./...
@@ -23,7 +23,7 @@ lint: ## golangci-lint
 
 rules: ## Validate built-in rules (validator arrives with M1.5)
 	@if [ -n "$$(find rules -name '*.yaml' 2>/dev/null)" ]; then \
-		go run ./cmd/stackdoctor rules validate rules; \
+		go run ./cmd/causewalk rules validate rules; \
 	else \
 		echo "rules: no rule files yet, skipping"; \
 	fi

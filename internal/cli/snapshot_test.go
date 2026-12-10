@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
 )
 
 // deployStack is a small stack before (v=1) or after (v=2) a deploy that
@@ -62,7 +62,7 @@ func TestSnapshotAndDiff(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("create: exit %d %s", code, errOut)
 	}
-	if !strings.Contains(out, "Saved snapshot default/before-deploy: 1 target, 2 services") || !strings.Contains(out, "stackdoctor diff before-deploy") {
+	if !strings.Contains(out, "Saved snapshot default/before-deploy: 1 target, 2 services") || !strings.Contains(out, "causewalk diff before-deploy") {
 		t.Errorf("create output:\n%s", out)
 	}
 	if _, errOut, code := run(before, "snapshot", "create", "--name", "before-deploy"); code != ExitUsage || !strings.Contains(errOut, "--force") {

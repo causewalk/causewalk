@@ -1,4 +1,4 @@
-# StackDoctor — Product Requirements Document
+# Causewalk — Product Requirements Document
 
 > **Stop guessing. Start diagnosing.**
 > An open-source infrastructure diagnostic engine for humans and AI agents.
@@ -21,11 +21,11 @@ When a system breaks, the visible symptom is rarely the cause. A backend returns
 - Relationships between services (who depends on whom) live only in people's heads, compose files and env vars.
 - AI agents can help, but today they rebuild context from scratch on every session: they guess SSH commands, read thousands of irrelevant log lines and have no safe, structured view of the infrastructure.
 
-**The question StackDoctor answers:** *"Why is my system not working, and where is the actual source of the problem?"*
+**The question Causewalk answers:** *"Why is my system not working, and where is the actual source of the problem?"*
 
 ## 2. Product vision
 
-StackDoctor connects to a developer machine or a server, **discovers** the infrastructure, **understands** the relationships between services, and **identifies the root cause** of failures — separating cause, symptom and impact.
+Causewalk connects to a developer machine or a server, **discovers** the infrastructure, **understands** the relationships between services, and **identifies the root cause** of failures — separating cause, symptom and impact.
 
 It is:
 
@@ -38,7 +38,7 @@ It is:
 | **Explainable** | Every finding carries evidence, a confidence level and the source of every inference. |
 | **Extensible** | Providers and rules are pluggable; the community can add technologies without touching the core. |
 
-### What StackDoctor is *not*
+### What Causewalk is *not*
 
 - Not a container manager (Portainer, Lazydocker).
 - Not a monitoring / time-series platform (Grafana, Prometheus, Netdata).
@@ -63,17 +63,17 @@ All three surfaces run on the **same core engine**. No feature may exist only in
 
 | Surface | Invocation | Use |
 |---|---|---|
-| **CLI** | `stackdoctor scan`, `stackdoctor diagnose`, … | Scripts, CI/CD, quick checks |
-| **TUI** | `stackdoctor` (no args) or `stackdoctor tui` | Interactive exploration |
-| **MCP** | `stackdoctor mcp` (stdio) | Claude, Codex and other agents |
+| **CLI** | `causewalk scan`, `causewalk diagnose`, … | Scripts, CI/CD, quick checks |
+| **TUI** | `causewalk` (no args) or `causewalk tui` | Interactive exploration |
+| **MCP** | `causewalk mcp` (stdio) | Claude, Codex and other agents |
 
 ## 5. Core concepts
 
 | Concept | Definition |
 |---|---|
-| **Workspace** | A project / whole infrastructure (e.g. `kfks`). Defined by `stackdoctor.yaml`. |
+| **Workspace** | A project / whole infrastructure (e.g. `kfks`). Defined by `causewalk.yaml`. |
 | **Environment** | A named group of targets inside a workspace (`development`, `test`, `production`). |
-| **Target** | A physical server, VM or Docker host StackDoctor connects to. |
+| **Target** | A physical server, VM or Docker host Causewalk connects to. |
 | **Service** | A component: PostgreSQL, Redis, backend, Nginx… May be a container, a systemd unit or a native endpoint. |
 | **Provider** | A pluggable module that discovers, collects and diagnoses one technology (Docker, Linux, Postgres…). |
 | **Observation** | Normalized data collected about a target or service at a point in time. |
@@ -93,7 +93,7 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 | CON-2 | Connect to remote hosts over SSH using existing keys, `ssh-agent` and `~/.ssh/config` aliases. No password storage for SSH. | P0 |
 | CON-3 | Verify SSH host keys against `known_hosts`; refuse unknown hosts unless the user explicitly accepts. | P0 |
 | CON-4 | Reach the remote Docker daemon over the SSH connection (no TCP exposure of the daemon). | P0 |
-| CON-5 | Import Docker contexts (`stackdoctor target import docker-contexts`) including SSH and TLS contexts. | P1 |
+| CON-5 | Import Docker contexts (`causewalk target import docker-contexts`) including SSH and TLS contexts. | P1 |
 | CON-6 | Native service connections (Postgres, Redis, HTTP) with credentials from OS keyring or interactive prompt. | P2 |
 | CON-7 | SSH tunnelling to native services that are not directly reachable. | P2 |
 | CON-8 | Clearly report missing permissions (e.g. user not in `docker` group, no `journalctl` access) as a *capability gap*, not a failure. | P0 |
@@ -105,7 +105,7 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 | DIS-1 | List containers with name, image, state, health, restart count, exit code, ports, networks, volumes, labels. | P0 |
 | DIS-2 | Group containers by Compose project/service using `com.docker.compose.*` labels. | P0 |
 | DIS-3 | Classify service type from image name (postgres, redis, nginx, kafka, rabbitmq, mongo, harbor…). | P0 |
-| DIS-4 | Honour optional `stackdoctor.*` labels (`type`, `health-path`, `depends-on`) for custom images. | P0 |
+| DIS-4 | Honour optional `causewalk.*` labels (`type`, `health-path`, `depends-on`) for custom images. | P0 |
 | DIS-5 | Collect recent container logs (bounded by lines and time window). | P0 |
 | DIS-6 | Collect container events (die, oom, health_status) for a time window. | P0 |
 | DIS-7 | Linux host facts: CPU, memory, load, disk, inodes, listening ports, systemd units, journal errors. | P1 |
@@ -115,7 +115,7 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 
 | ID | Requirement | Pri |
 |---|---|---|
-| GRA-1 | Build a directed service graph from Compose `depends_on` and `stackdoctor.depends-on` labels. | P0 (internal) |
+| GRA-1 | Build a directed service graph from Compose `depends_on` and `causewalk.depends-on` labels. | P0 (internal) |
 | GRA-2 | Infer edges from env vars containing connection strings/hosts (e.g. `SPRING_DATASOURCE_URL`, `REDIS_HOST`). | P1 |
 | GRA-3 | Infer edges from Nginx `upstream` / `proxy_pass`. | P1 |
 | GRA-4 | Optional weak edges from shared Docker networks; observed edges from active TCP connections. | P1 |
@@ -155,7 +155,7 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 
 | ID | Requirement | Pri |
 |---|---|---|
-| MCP-1 | `stackdoctor mcp` exposes a stdio MCP server. | P2 |
+| MCP-1 | `causewalk mcp` exposes a stdio MCP server. | P2 |
 | MCP-2 | Tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. | P2 |
 | MCP-3 | No arbitrary command execution tool. Ever. | P2 |
 | MCP-4 | All output redacted; log output bounded and filterable to save tokens. | P2 |
@@ -166,8 +166,8 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 | ID | Requirement | Pri |
 |---|---|---|
 | CFG-1 | Works with zero config against local Docker. | P0 |
-| CFG-2 | `stackdoctor target add <name> --ssh <alias|user@host>` stores targets in user config. | P0 |
-| CFG-3 | `stackdoctor.yaml` workspace file with environments, targets, services, settings. | P1 |
+| CFG-2 | `causewalk target add <name> --ssh <alias|user@host>` stores targets in user config. | P0 |
+| CFG-3 | `causewalk.yaml` workspace file with environments, targets, services, settings. | P1 |
 | CFG-4 | `--env <name>` scans all targets of an environment in parallel with bounded concurrency. | P1 |
 | CFG-5 | Credentials referenced as `keyring://<name>`; never stored in plain text. | P2 |
 
@@ -175,7 +175,7 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 
 | Area | Requirement |
 |---|---|
-| **Install** | Single static binary. `brew install stackdoctor`, `go install`, GitHub releases (linux/darwin/windows, amd64/arm64). |
+| **Install** | Single static binary. `brew install causewalk`, `go install`, GitHub releases (linux/darwin/windows, amd64/arm64). |
 | **Performance** | `scan` of a 20-container local host < 3 s. Remote SSH target < 10 s on a normal link. |
 | **Safety** | Read-only operations only. Remote commands come from a fixed allowlist. |
 | **Privacy** | No telemetry by default. Secrets redacted by default in all outputs and snapshots. |
@@ -199,14 +199,14 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 | Arbitrary shell via MCP | Not supported |
 | Reports & snapshots | Stored locally, redacted |
 
-**Docker socket caveat:** access to the Docker socket is effectively root on most installations. StackDoctor behaving read-only does not make the socket read-only. Docs must say so and we should support restricted Docker API proxies (e.g. a socket proxy allowing only `GET`) for hardened environments.
+**Docker socket caveat:** access to the Docker socket is effectively root on most installations. Causewalk behaving read-only does not make the socket read-only. Docs must say so and we should support restricted Docker API proxies (e.g. a socket proxy allowing only `GET`) for hardened environments.
 
 ## 9. Key user stories
 
-1. *As a developer*, I run `stackdoctor scan` in any directory and immediately see my containers, grouped by Compose project, with unhealthy ones highlighted.
-2. *As an engineer on call*, I run `stackdoctor diagnose -t production` and get: **CRITICAL · Redis AOF corruption**, evidence lines from Redis and backend logs, the impact chain `redis → backend → 503`, and safe recovery steps — in under 15 seconds.
+1. *As a developer*, I run `causewalk scan` in any directory and immediately see my containers, grouped by Compose project, with unhealthy ones highlighted.
+2. *As an engineer on call*, I run `causewalk diagnose -t production` and get: **CRITICAL · Redis AOF corruption**, evidence lines from Redis and backend logs, the impact chain `redis → backend → 503`, and safe recovery steps — in under 15 seconds.
 3. *As a release engineer*, I snapshot before and after deploy and `diff` shows that the JVM heap limit halved and the Redis timeout dropped from 5000 ms to 1000 ms.
-4. *As a CI pipeline*, I run `stackdoctor verify --timeout 180s --output json` and fail the job if any critical finding exists.
+4. *As a CI pipeline*, I run `causewalk verify --timeout 180s --output json` and fail the job if any critical finding exists.
 5. *As an AI agent*, I call `diagnose` and `get_dependency_graph` through MCP and explain the root cause without composing a single shell command.
 
 ## 10. Success metrics
@@ -230,9 +230,9 @@ Priority: **P0** = v0.1, **P1** = v0.2, **P2** = v0.3, **P3** = later. See [ROAD
 
 ## 12. Open questions
 
-1. **Name availability** — check GitHub org, Homebrew formula, domain, trademark for "StackDoctor".
+1. **Name availability** — check GitHub org, Homebrew formula, domain, trademark for "Causewalk".
 2. Remote Docker access strategy: SSH stream-local forwarding to `/var/run/docker.sock` vs. running `docker` CLI over SSH. (Proposal in ARCHITECTURE.md: forwarding first, CLI fallback.)
 3. Rule DSL scope: how far YAML goes before a Go detector is required.
-4. Where workspace state lives: `./.stackdoctor/` per project vs. `$XDG_DATA_HOME/stackdoctor/`.
+4. Where workspace state lives: `./.causewalk/` per project vs. `$XDG_DATA_HOME/causewalk/`.
 5. Opt-in "auto-fix" mode in a far future release — if ever — and how it would be gated.
 6. Rule registry format and trust model (signing?) for community rules.

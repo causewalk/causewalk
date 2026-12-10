@@ -6,7 +6,7 @@ import (
 	"runtime"
 )
 
-// Set with -ldflags "-X github.com/stackdoctor/stackdoctor/internal/version.Version=...".
+// Set with -ldflags "-X github.com/causewalk/causewalk/internal/version.Version=...".
 var (
 	Version = "dev"
 	Commit  = "none"
@@ -15,6 +15,6 @@ var (
 
 // String returns a single-line human readable version description.
 func String() string {
-	return fmt.Sprintf("stackdoctor %s (commit %s, built %s, %s %s/%s)",
+	return fmt.Sprintf("causewalk %s (commit %s, built %s, %s %s/%s)",
 		Version, Commit, Date, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 }

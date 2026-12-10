@@ -1,6 +1,6 @@
 # Output and exit codes
 
-StackDoctor's commands print text for people (`-o text`, the default) or JSON for scripts, CI and agents (`-o json`). Both come from the same report, and both contain only redacted data.
+Causewalk's commands print text for people (`-o text`, the default) or JSON for scripts, CI and agents (`-o json`). Both come from the same report, and both contain only redacted data.
 
 ## Text output
 
@@ -17,15 +17,15 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 1. **Target errors** (`✗`): a target or stage that failed completely.
 2. **Likely root cause(s)**: ranked by severity, confidence and number of affected services. Each one shows the service, the impact chain (`redis → backend → nginx`), the evidence (log lines, state, events, dependency facts, with age), suggested steps to run manually, and how to verify the fix.
 3. **Explained by other findings**: symptoms linked to a cause, each with a `why:` line that explains the link (dependency edge, its source and confidence, timing).
-4. **Problems with no visible cause**: findings nothing explains, including symptoms whose cause StackDoctor cannot see.
+4. **Problems with no visible cause**: findings nothing explains, including symptoms whose cause Causewalk cannot see.
 5. **Summary** and the reminder that findings are candidates. With several targets, or when one failed, a line like `3 targets: 2 scanned, 1 failed (prod-db).` follows (`scan` and `graph` print it too).
-6. **Not checked**: what StackDoctor could not look at (capability gaps), merged when identical, e.g. `! prod/docker container.logs: permission denied (×40)`. A missing finding means nothing for something that was not checked.
+6. **Not checked**: what Causewalk could not look at (capability gaps), merged when identical, e.g. `! prod/docker container.logs: permission denied (×40)`. A missing finding means nothing for something that was not checked.
 
 `--min-severity` hides findings below a severity in text output (they are counted in the summary; JSON always has all of them).
 
 ### `graph` output
 
-`stackdoctor graph` prints, per target, each service with what it depends on, the highest confidence of the link and all its sources; `--evidence` adds why. `-o dot` is Graphviz (`dot -Tsvg`), `-o mermaid` a Mermaid flowchart for Markdown; both leave out services without dependencies and draw high-confidence links solid, others dashed or dotted. `-o json` is the report below, with `edges`.
+`causewalk graph` prints, per target, each service with what it depends on, the highest confidence of the link and all its sources; `--evidence` adds why. `-o dot` is Graphviz (`dot -Tsvg`), `-o mermaid` a Mermaid flowchart for Markdown; both leave out services without dependencies and draw high-confidence links solid, others dashed or dotted. `-o json` is the report below, with `edges`.
 
 ## JSON output
 
@@ -34,8 +34,8 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 | Field | Content |
 |---|---|
 | `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
-| `stackdoctor_version`, `generated_at`, `targets` | Run metadata. |
-| `workspace`, `environment` | Set when targets came from `stackdoctor.yaml` (`--env`, or `-t` naming a workspace target). See [config.md](config.md). |
+| `causewalk_version`, `generated_at`, `targets` | Run metadata. |
+| `workspace`, `environment` | Set when targets came from `causewalk.yaml` (`--env`, or `-t` naming a workspace target). See [config.md](config.md). |
 | `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it) or `systemd` (a failed unit; the real unit name is in `meta.unit`). |
 | `edges` | Dependencies (`from` depends on `to`) with `source`, `confidence` and `evidence` (`diagnose` and `graph`). Sources: `user`, `label`, `compose_depends_on`, `nginx_upstream` (high); `env_var`, `tcp_observed` (medium); `network` (low, `graph --weak` only). Several edges between the same pair are all listed. |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |
@@ -52,7 +52,7 @@ Observation kinds:
 | `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |
 | `container.events` | Lifecycle events. `since` is the real coverage start; dockerd keeps only its last 256 events, so on busy hosts this is minutes, not the whole window. |
 | `container.network` | Network mode, networks with IP, gateway and aliases, exposed TCP ports, and `references`: hosts the container is configured to reach (`kind` `env` with the variable name, or `nginx` with the directive and file), with scheme and port. Environment values themselves are never included. |
-| `container.connections` | TCP sockets of the container's network namespace at scan time: `listening` ports and `established` connections (`local`, `remote`, at most 500). Only on Linux Docker hosts whose `/proc` StackDoctor can read; otherwise a gap says why. |
+| `container.connections` | TCP sockets of the container's network namespace at scan time: `listening` ports and `established` connections (`local`, `remote`, at most 500). Only on Linux Docker hosts whose `/proc` Causewalk can read; otherwise a gap says why. |
 | `host.facts` | Linux host: OS, kernel, CPUs, uptime, load, memory and swap, pressure stall information, real filesystems with space and inodes, listening TCP ports, failed systemd units. A missing section was not collected; a gap says why. `failed_units` is `[]` when none failed and `null` when systemd was not queried. |
 | `host.journal` | Error-level journal entries in the window (at most 200), redacted. `partial` means the SSH user may only read its own entries. |
 
@@ -70,7 +70,7 @@ Findings:
   - `reason` explains the link in plain language and names the factor that limited its confidence.
 - `link_reasons` repeats the `links[].reason` texts in the same order (kept for compatibility).
 - `evidence[].source` is `logs`, `state`, `events`, `graph` or `metrics` (host measurements). Only `logs` and `events` times say when something happened; other evidence is stamped with the collection time.
-- `recommendation` and `verification` are steps with optional `command`s. StackDoctor never runs them.
+- `recommendation` and `verification` are steps with optional `command`s. Causewalk never runs them.
 
 ### Compatibility
 
@@ -79,9 +79,9 @@ Findings:
 
 ## Snapshots and diff
 
-`stackdoctor snapshot create --name NAME` saves the redacted `diagnose` report (without logs, events or journal) with an extra `container.config` observation per container: image and image ID, command, environment (secret values `****`), memory/CPU/pids limits, JVM heap, mounts and health check. `snapshot show NAME -o json` prints the stored report in the schema above. See [config.md](config.md#snapshots) for where files are kept.
+`causewalk snapshot create --name NAME` saves the redacted `diagnose` report (without logs, events or journal) with an extra `container.config` observation per container: image and image ID, command, environment (secret values `****`), memory/CPU/pids limits, JVM heap, mounts and health check. `snapshot show NAME -o json` prints the stored report in the schema above. See [config.md](config.md#snapshots) for where files are kept.
 
-`stackdoctor diff A B` (or `diff A`, which compares A with a scan made now) prints, per service, what changed:
+`causewalk diff A B` (or `diff A`, which compares A with a scan made now) prints, per service, what changed:
 
 ```
 ~ shop-backend-1
@@ -126,5 +126,5 @@ Partial failure is not an error: if one of several targets is unreachable, the o
 Example for CI:
 
 ```bash
-stackdoctor diagnose --fail-on error -o json > report.json
+causewalk diagnose --fail-on error -o json > report.json
 ```

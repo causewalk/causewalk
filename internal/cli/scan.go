@@ -9,16 +9,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/config"
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
-	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
-	"github.com/stackdoctor/stackdoctor/internal/report"
-	"github.com/stackdoctor/stackdoctor/internal/tui"
-	"github.com/stackdoctor/stackdoctor/internal/version"
+	"github.com/causewalk/causewalk/internal/config"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker"
+	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/internal/report"
+	"github.com/causewalk/causewalk/internal/tui"
+	"github.com/causewalk/causewalk/internal/version"
 )
 
 // exitError carries a specific exit code after output was already written.
@@ -41,7 +41,7 @@ type deps struct {
 	// hostProviders are the providers besides Docker (linux). Tests leave it
 	// nil so results do not depend on the machine running them.
 	hostProviders func() []discovery.Provider
-	// cwd is where the search for stackdoctor.yaml starts; nil in tests
+	// cwd is where the search for causewalk.yaml starts; nil in tests
 	// unless a test sets it.
 	cwd func() (string, error)
 	// snapshotDir is where snapshots are stored.
@@ -110,11 +110,11 @@ func (f *collectFlags) registerCollect(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.color, "color", colorAuto, "colour in text output: auto (only on a terminal), always or never; NO_COLOR is honoured")
 	cmd.Flags().StringVar(&f.contextArg, "context", "", "Docker context to use instead of the active one")
 	cmd.Flags().StringArrayVarP(&f.targets, "target", "t", nil,
-		"target to scan: a name from `stackdoctor target list`, an ~/.ssh/config alias, user@host[:port] or \"local\" (repeatable)")
+		"target to scan: a name from `causewalk target list`, an ~/.ssh/config alias, user@host[:port] or \"local\" (repeatable)")
 	cmd.Flags().StringVarP(&f.env, "env", "e", "",
-		"scan every target of this environment of the workspace file (stackdoctor.yaml)")
+		"scan every target of this environment of the workspace file (causewalk.yaml)")
 	cmd.Flags().StringVar(&f.configFile, "config", "",
-		"workspace file to use instead of the stackdoctor.yaml found in this directory or above")
+		"workspace file to use instead of the causewalk.yaml found in this directory or above")
 	cmd.Flags().BoolVar(&f.acceptNew, "accept-new-host", false,
 		"trust and record the SSH host key of a host not yet in known_hosts (verify its fingerprint first); a changed key is always refused")
 	cmd.Flags().DurationVar(&f.since, "since", engine.DefaultWindow, "how far back to collect logs and events")
@@ -211,8 +211,8 @@ func newScanCmd(d deps) *cobra.Command {
 			"With -t it reaches remote hosts over SSH instead: nothing is installed there.\n" +
 			"Host keys are checked against known_hosts; auth uses ssh-agent and your keys.\n\n" +
 			"It is read-only: nothing on the host is changed.",
-		Example: "  stackdoctor scan\n  stackdoctor scan --context colima\n  stackdoctor scan -t prod-app          # ~/.ssh/config alias or saved target\n" +
-			"  stackdoctor scan -t deploy@10.0.0.5 -t deploy@10.0.0.6\n  stackdoctor scan -o json --since 2h --log-lines 1000",
+		Example: "  causewalk scan\n  causewalk scan --context colima\n  causewalk scan -t prod-app          # ~/.ssh/config alias or saved target\n" +
+			"  causewalk scan -t deploy@10.0.0.5 -t deploy@10.0.0.6\n  causewalk scan -o json --since 2h --log-lines 1000",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			eng, req, cleanup, err := d.prepare(&f)

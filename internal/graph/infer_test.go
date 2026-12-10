@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func svc(target, project, service, name string, labels map[string]string) model.Service {
@@ -70,7 +70,7 @@ func TestInferDeclaredAmbiguousAndMissing(t *testing.T) {
 		t.Errorf("ambiguous name and self-dependency must not create edges:\n%s", edgesString(edges))
 	}
 	if len(unresolved) != 2 || unresolved[0].Name != "ghost" || unresolved[1].Name != "redis" ||
-		unresolved[0].String() != `t/container/tool: stackdoctor.depends-on "ghost" not found` {
+		unresolved[0].String() != `t/container/tool: causewalk.depends-on "ghost" not found` {
 		t.Errorf("unresolved = %v", unresolved)
 	}
 }

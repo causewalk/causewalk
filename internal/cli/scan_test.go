@@ -9,11 +9,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/discovery"
-	"github.com/stackdoctor/stackdoctor/internal/engine"
-	"github.com/stackdoctor/stackdoctor/internal/model"
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/discovery"
+	"github.com/causewalk/causewalk/internal/engine"
+	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
 )
 
 func testDeps(host string) deps {
@@ -42,7 +42,7 @@ func testDeps(host string) deps {
 		sshEnv: func() (connection.SSHEnv, error) {
 			return connection.SSHEnv{}, errors.New("no SSH in this test")
 		},
-		configPath: func() (string, error) { return "/nonexistent/stackdoctor/config.yaml", nil },
+		configPath: func() (string, error) { return "/nonexistent/causewalk/config.yaml", nil },
 	}
 }
 
@@ -65,7 +65,7 @@ func fakeStack(t *testing.T) *dockertest.Daemon {
 	d.Add(dockertest.Fixture{ID: "b2", Name: "kfks-redis-1", Image: "redis:8-alpine", Status: "restarting", Restarts: 7, ExitCode: 1,
 		Labels: compose("kfks", "redis", "1")})
 	backend := compose("kfks", "backend", "2")
-	backend["stackdoctor.type"] = "spring-boot"
+	backend["causewalk.type"] = "spring-boot"
 	d.Add(dockertest.Fixture{ID: "c3", Name: "kfks-backend-2", Image: "my-company/backend:1.5.0", Status: "running", Health: "unhealthy",
 		Labels: backend})
 	// Exited with a stale health status, like Harbor's trivy-adapter on a real server.
@@ -171,7 +171,7 @@ func TestScanNoLogs(t *testing.T) {
 func TestScanDaemonDown(t *testing.T) {
 	t.Parallel()
 	var out, errOut bytes.Buffer
-	code := runWith([]string{"scan"}, &out, &errOut, testDeps("unix:///nonexistent/stackdoctor.sock"))
+	code := runWith([]string{"scan"}, &out, &errOut, testDeps("unix:///nonexistent/causewalk.sock"))
 	if code != ExitConnection {
 		t.Fatalf("exit %d, want %d", code, ExitConnection)
 	}

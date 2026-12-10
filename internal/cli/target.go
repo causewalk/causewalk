@@ -7,17 +7,17 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/stackdoctor/stackdoctor/internal/config"
-	"github.com/stackdoctor/stackdoctor/internal/connection"
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/config"
+	"github.com/causewalk/causewalk/internal/connection"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 func newTargetCmd(d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "target",
 		Short: "Manage saved targets (remote hosts reached over SSH)",
-		Long: "Saved targets live in the user config file ($XDG_CONFIG_HOME/stackdoctor/config.yaml,\n" +
-			"default ~/.config/stackdoctor/config.yaml). They hold no secrets: SSH uses your\n" +
+		Long: "Saved targets live in the user config file ($XDG_CONFIG_HOME/causewalk/config.yaml,\n" +
+			"default ~/.config/causewalk/config.yaml). They hold no secrets: SSH uses your\n" +
 			"ssh-agent, keys and known_hosts, and ~/.ssh/config aliases work as with ssh.",
 		Args: cobra.NoArgs,
 	}
@@ -44,7 +44,7 @@ func newTargetAddCmd(d deps) *cobra.Command {
 		Short: "Save a target",
 		Long: "Save an SSH target. DESTINATION is an ~/.ssh/config alias, user@host[:port] or\n" +
 			"ssh://user@host[:port]. Nothing is contacted until you scan it.",
-		Example: "  stackdoctor target add prod --ssh prod-app\n  stackdoctor target add db1 --ssh deploy@10.0.0.5:2222",
+		Example: "  causewalk target add prod --ssh prod-app\n  causewalk target add db1 --ssh deploy@10.0.0.5:2222",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dest == "" {
@@ -69,7 +69,7 @@ func newTargetAddCmd(d deps) *cobra.Command {
 			if r := d.resolvedSSH(dest); r != "" {
 				fmt.Fprintf(out, "  resolves to %s\n", r)
 			}
-			fmt.Fprintf(out, "Scan it with: stackdoctor scan -t %s\n", t.Name)
+			fmt.Fprintf(out, "Scan it with: causewalk scan -t %s\n", t.Name)
 			return nil
 		},
 	}
@@ -111,7 +111,7 @@ func newTargetListCmd(d deps) *cobra.Command {
 				return err
 			}
 			if len(f.Targets) == 0 {
-				fmt.Fprintf(out, "No saved targets in %s.\nAdd one with: stackdoctor target add NAME --ssh DESTINATION\n", path)
+				fmt.Fprintf(out, "No saved targets in %s.\nAdd one with: causewalk target add NAME --ssh DESTINATION\n", path)
 			} else {
 				tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 				fmt.Fprintln(tw, "NAME\tTYPE\tDESTINATION\tRESOLVES TO")
@@ -143,11 +143,11 @@ func newTargetListCmd(d deps) *cobra.Command {
 			if err := tw.Flush(); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "\nScan an environment with: stackdoctor diagnose --env %s\n", ws.Environments[0].Name)
+			fmt.Fprintf(out, "\nScan an environment with: causewalk diagnose --env %s\n", ws.Environments[0].Name)
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&configFile, "config", "", "workspace file to list instead of the stackdoctor.yaml found in this directory or above")
+	cmd.Flags().StringVar(&configFile, "config", "", "workspace file to list instead of the causewalk.yaml found in this directory or above")
 	return cmd
 }
 

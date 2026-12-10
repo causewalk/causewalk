@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/model"
+	"github.com/causewalk/causewalk/internal/model"
 )
 
 var t0 = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
@@ -287,13 +287,13 @@ func TestStore(t *testing.T) {
 func TestDirAndName(t *testing.T) {
 	t.Parallel()
 	env := func(v string) func(string) string { return func(string) string { return v } }
-	if got := Dir(env("/x/data"), "/home/u", "linux"); got != "/x/data/stackdoctor/snapshots" {
+	if got := Dir(env("/x/data"), "/home/u", "linux"); got != "/x/data/causewalk/snapshots" {
 		t.Error(got)
 	}
-	if got := Dir(env("relative"), "/home/u", "linux"); got != "/home/u/.local/share/stackdoctor/snapshots" {
+	if got := Dir(env("relative"), "/home/u", "linux"); got != "/home/u/.local/share/causewalk/snapshots" {
 		t.Error(got)
 	}
-	if got := Dir(env(""), "/Users/u", "darwin"); got != "/Users/u/Library/Application Support/stackdoctor/snapshots" {
+	if got := Dir(env(""), "/Users/u", "darwin"); got != "/Users/u/Library/Application Support/causewalk/snapshots" {
 		t.Error(got)
 	}
 	if err := model.ValidateName("snapshot", DefaultName(t0)); err != nil {

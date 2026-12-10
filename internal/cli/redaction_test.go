@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stackdoctor/stackdoctor/internal/providers/docker/dockertest"
-	"github.com/stackdoctor/stackdoctor/internal/report"
+	"github.com/causewalk/causewalk/internal/providers/docker/dockertest"
+	"github.com/causewalk/causewalk/internal/report"
 )
 
 // corpusEntry is one line of testdata/redaction/corpus.txt.
@@ -57,7 +57,7 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 	labels := compose("leaky", "app", "1")
 	var logs []dockertest.LogEntry
 	for i, c := range corpus {
-		labels["stackdoctor.note-"+string(rune('a'+i%26))+strings.Repeat("x", i/26)] = c.text
+		labels["causewalk.note-"+string(rune('a'+i%26))+strings.Repeat("x", i/26)] = c.text
 		for _, line := range strings.Split(c.text, "\n") {
 			logs = append(logs, dockertest.LogEntry{At: now.Add(-2 * time.Minute), Stream: "stderr", Text: line})
 		}

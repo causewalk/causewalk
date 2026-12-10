@@ -87,7 +87,7 @@ type Evidence struct {
 	Text   string    `json:"text"`
 }
 
-// Step is a recommended or verification step. StackDoctor never executes steps.
+// Step is a recommended or verification step. Causewalk never executes steps.
 type Step struct {
 	Text string `json:"text"`
 	// Command is an optional command the user may run manually.
