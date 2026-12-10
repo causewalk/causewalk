@@ -1,0 +1,104 @@
+# GoReleaser config (M1.10). Run by .github/workflows/release.yml on a v* tag.
+# Local dry run: goreleaser release --snapshot --clean
+version: 2
+
+project_name: causewalk
+
+before:
+  hooks:
+    - go mod tidy
+    - go test -count=1 ./...
+    - go run ./cmd/causewalk rules validate rules
+
+builds:
+  - id: causewalk
+    main: ./cmd/causewalk
+    binary: causewalk
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/causewalk/causewalk/internal/version.Version={{ .Version }}
+      - -X github.com/causewalk/causewalk/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/causewalk/causewalk/internal/version.Date={{ .CommitDate }}
+    # Reproducible builds: timestamps come from the commit, not the clock.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  use: git
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Rules
+      regexp: '^.*?rule(\(.+\))??!?:.+$'
+      order: 1
+    - title: Fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 2
+    - title: Other
+      order: 999
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - '^chore:'
+
+release:
+  github:
+    owner: causewalk
+    name: causewalk
+  draft: false
+  prerelease: auto
+
+# Homebrew tap: causewalk/homebrew-tap, installed with
+#   brew install causewalk/tap/causewalk
+# The binaries are not notarized yet, so the cask removes the quarantine
+# attribute from its own binary after install, as GoReleaser documents for
+# unsigned binaries.
+# TODO(design): sign and notarize macOS binaries, then drop the hook.
+homebrew_casks:
+  - name: causewalk
+    binaries: [causewalk]
+    homepage: https://github.com/causewalk/causewalk
+    description: Local-first, read-only root-cause diagnostics for Docker and Linux hosts
+    license: Apache-2.0
+    directory: Casks
+    commit_author:
+      name: causewalk-release-bot
+      email: noreply@github.com
+    commit_msg_template: "brew: causewalk {{ .Tag }}"
+    repository:
+      owner: causewalk
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    # Prereleases do not update the tap.
+    skip_upload: auto
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/causewalk"]
+          end

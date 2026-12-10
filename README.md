@@ -59,10 +59,21 @@ Shortened from the test fixture in `internal/cli/testdata/diagnose.txt`. Output 
 
 Not a container manager (Portainer, Lazydocker), not a monitoring stack (Grafana, Prometheus, Netdata), not a log viewer (Dozzle). Causewalk is the diagnostic layer that works alongside them.
 
+## Install
+
+> No release has been published yet; these commands work from the first tagged release.
+
+```bash
+brew install causewalk/tap/causewalk                          # macOS, Linux
+go install github.com/causewalk/causewalk/cmd/causewalk@latest # Go 1.26+
+```
+
+Or download an archive for Linux or macOS (amd64, arm64) from [GitHub Releases](https://github.com/causewalk/causewalk/releases) and check it against `checksums.txt`. macOS binaries are not notarized yet.
+
 ## Build from source
 
 ```bash
-git clone <this repository>
+git clone https://github.com/causewalk/causewalk.git
 cd causewalk
 make build
 ./bin/causewalk version
@@ -79,6 +90,7 @@ Requires Go 1.26+.
 - [docs/output.md](docs/output.md): text and JSON output, exit codes
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents (and humans)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute
+- [docs/releasing.md](docs/releasing.md): how a release is cut
 
 ## License
 

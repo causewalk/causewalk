@@ -18,7 +18,7 @@ make check   # lint + test + rules: must pass before opening a PR
 make e2e     # optional, needs Docker
 ```
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks on every push and pull request: build, vet, `go test -race` (unit, scenario and golden tests) and rule validation on Linux and macOS; golangci-lint, gofmt and `go mod tidy`; and the e2e suite on Linux, where Docker is available. Tests must leave the working tree unchanged, so commit regenerated golden files. Actions are pinned to commit SHAs; when bumping one, update the SHA and the version comment together.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks on every push and pull request: build, vet, `go test -race` (unit, scenario and golden tests) and rule validation on Linux and macOS; golangci-lint, gofmt, `go mod tidy` and `goreleaser check`; and the e2e suite on Linux, where Docker is available. Tests must leave the working tree unchanged, so commit regenerated golden files. Actions are pinned to commit SHAs; when bumping one, update the SHA and the version comment together.
 
 ## Contributing a diagnostic rule
 

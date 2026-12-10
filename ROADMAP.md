@@ -81,6 +81,7 @@ Goal: `causewalk diagnose` finds the Redis-AOF-style root cause on a local or SS
 - [x] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
   *Done 2026-12-09:* corpus grown from 16 to 45 cases (CLI flags, quoted values, connection strings, HTTP headers, 10 more token formats); multi-line PEM keys in logs; second pass over finding text; CLI errors redacted. `TestNoSecretInAnyOutput` checks every corpus secret against scan/diagnose in text, colour and JSON, stdout and stderr; a mutation check (redaction disabled) makes it fail.
 - [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
+  - `.goreleaser.yaml` + `.github/workflows/release.yml` (on `v*` tag: linux/darwin × amd64/arm64 archives, checksums, changelog, cask in `causewalk/homebrew-tap`); `goreleaser check` and a local snapshot build pass. `causewalk version` falls back to module/VCS build info for `go install`. **Awaiting:** GitHub repo + `homebrew-tap` repo + `HOMEBREW_TAP_GITHUB_TOKEN` secret, then a first tag. macOS binaries are not notarized yet (cask clears quarantine).
 
 **Exit criteria:** fresh macOS machine → `brew install` → `causewalk diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.
 

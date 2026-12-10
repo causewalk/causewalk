@@ -77,7 +77,7 @@ func defaultDeps() deps {
 			if err != nil {
 				return nil, err
 			}
-			return engine.New(version.Version, p, append([]engine.Option{engine.WithDiagnostics(diag)}, opts...)...), nil
+			return engine.New(version.Info().Version, p, append([]engine.Option{engine.WithDiagnostics(diag)}, opts...)...), nil
 		},
 	}
 }
