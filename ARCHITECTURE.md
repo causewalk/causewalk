@@ -288,7 +288,7 @@ merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
   - `stackdoctor.depends-on` — user label, comma-separated names.
   - Names resolve on the same target: same Compose project first, then a Compose service name unique to one project, then a container name. A service with several replicas yields one edge per replica. A name that is missing or shared by several projects is never guessed: it is reported as a capability gap (`graph`/`dependency`).
 - `graph.Infer` (M2.2) adds, on top of the declared edges:
-  - **Env vars** (`env_var`, medium). The docker provider reduces `Config.Env` to host references *inside the provider* (`graph.EnvReferences`): `scheme://host:port` anywhere in a value (URLs, DSNs, `jdbc:postgresql://…`, multi-host `mongodb://a,b`), and bare `host[:port]` lists in keys ending `_HOST`, `_ADDR`, `_SERVERS`, `BOOTSTRAP_SERVERS`… (port from the matching `_PORT`). Only key name, scheme, host and port are stored in `container.network`; values, and keys that look secret (`PASS`, `TOKEN`, `SECRET`, `_KEY`), never leave the provider.
+  - **Env vars** (`env_var`, medium). The docker provider reduces `Config.Env` to host references *inside the provider* (`graph.EnvReferences`): `scheme://host:port` anywhere in a value (URLs, DSNs, `jdbc:postgresql://…`, multi-host `mongodb://a,b`), and bare `host[:port]` lists in keys ending `_HOST`, `_ADDR`, `_SERVERS`, `BOOTSTRAP_SERVERS`… (port from the matching `_PORT`). Only key name, scheme, host and port are stored in `container.network`; values, and keys that look secret (`PASS`, `TOKEN`, `SECRET`, `_KEY`), never leave the provider for the graph. (Snapshots are the one exception: `container.config`, see §8.)
   - **Nginx** (`nginx_upstream`, high). For containers classified `nginx`, `/etc/nginx` is read through `GET /containers/{id}/archive` (bounded: 4 MiB tar, 1 MiB text) and parsed for `upstream { server … }` and `*_pass` targets (`internal/providers/nginx`); variables and unix sockets are skipped.
   - Host names resolve like Docker's DNS: aliases and container names of containers on a network the source shares; IPs of containers; a network gateway plus a published host port resolves to the publishing container. Without network data, the declared-name rules apply. A name that matches services of several Compose projects is never guessed. Unresolved references are not gaps (external hosts are normal).
   - **Observed TCP** (`tcp_observed`, medium). For running containers the docker provider runs `linux.proc-net-tcp` once per target (≤128 PIDs per call): `grep -H "" /proc/<pid>/{cgroup,net/tcp,net/tcp6}`. A PID is trusted only if its cgroup contains the container's full ID, so Docker Desktop VMs or remote daemons (PIDs meaningless on this machine) yield a gap, not wrong edges. Containers with `network_mode: host` or `container:<x>` are skipped (one gap lists them): their socket table is the host's or another container's, and reading it attributed the host's connections (docker-proxy, host services) to every such container on a real server. An established connection is an edge from client to server when the remote port is one the server listens on (or exposes); the client's own end must not be a listening port.
@@ -391,17 +391,23 @@ Correlation never deletes findings; it annotates them. All annotations are expla
 
 ## 8. Snapshot & diff (`internal/snapshot`)
 
-- Snapshot = `ScanResult` minus logs (configurable) plus metadata (`name`, `created_at`, `stackdoctor_version`, `schema_version`, target list).
-- Storage: `$XDG_DATA_HOME/stackdoctor/snapshots/<workspace>/<name>.json.zst` (macOS: `~/Library/Application Support/stackdoctor/…`). Always redacted before write.
+- Snapshot (M2.4, `internal/snapshot`) = the redacted `Diagnose` report (services, observations, edges, findings, gaps, errors, `workspace`/`environment`) plus `snapshot_version`, `name`, `created_at` and `targets` (the resolved targets with their connection spec, e.g. `ssh` + `user@host`, so `diff NAME` rescans the same hosts the same way; a target *name* alone is not enough, an ad-hoc `user@host` target is named after the host). `engine.Snapshot` sets `ScanRequest.Config`, which makes the docker provider add a `container.config` observation per container: image ref and image ID, entrypoint/cmd, user, env (as a map, so the redactor masks secret-looking keys whole and runs the free-text rules on the rest), memory/CPU/pids limits, privileged, JVM heap (`-Xmx`, `-XX:MaxRAMPercentage` parsed from `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, any other variable, then the command line), mounts and the healthcheck definition. `scan`/`diagnose`/`graph` do not collect it, so their output is unchanged.
+- Logs, events and the journal are dropped from snapshots: they describe a time window, not a state, are large, and are where unrecognised secrets are most likely.
+- Storage: `$XDG_DATA_HOME/stackdoctor/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/stackdoctor/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
+- Secret values are masked (`****`) on both sides, so a changed password does not show as a change; the diff says so in a note rather than storing a hash (even a truncated hash of a weak password can be brute-forced from a shared snapshot). `// TODO(design)`: a keyed fingerprint with a local key would allow "changed" without that risk.
 - Diff is **semantic**, keyed by `ServiceID`:
   - added / removed services
   - image ref & digest
   - env vars (keys always, values redacted → "changed")
   - resource limits (memory, CPU, JVM `-Xmx` parsed from env/cmd)
   - ports, mounts, networks, restart policy, healthcheck
-  - health state, restart count
-  - host facts (disk %, kernel version)
-- Output: text, JSON, Markdown.
+  - health state, restart count, status, OOM kill, exit code
+  - host facts (OS, kernel, CPUs, memory, disk/inode use changes ≥ 5 points, failed units, listeners)
+  - findings new/resolved (by rule and services), dependency edges added/removed
+  - targets present on one side only are listed as such, not their services one by one
+- A target with errors and no data on one side (unreachable) is listed under `unscanned` and left out: its services are not "removed", its findings not "resolved".
+- `snapshot.Compare` is pure (two reports in, `model.Diff` out). `diff A` without B scans now (defaulting to A's environment or targets) and compares; `--exit-code` exits 1 on changes.
+- Output: text, JSON (`model.Diff`, own `schema_version`), Markdown.
 
 `verify`: poll `Scan` + `Diagnose` until all services healthy and no finding ≥ threshold, or timeout → exit 1 with the report.
 

@@ -301,6 +301,9 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 				nginxRefs = refs
 			}
 			add(model.ObsContainerNetwork, networkOf(ins, nginxRefs))
+			if opt.Config {
+				add(model.ObsContainerConfig, configOf(ins))
+			}
 			if ins.State.Running && ins.State.Pid > 0 {
 				if mode := ins.HostConfig.NetworkMode; mode == "host" || strings.HasPrefix(mode, "container:") {
 					res.sharedNet = svc.Name

@@ -238,6 +238,71 @@ const (
 	ObsContainerConnections = "container.connections"
 )
 
+// ObsContainerConfig is how a container is configured: image, environment,
+// limits, mounts, health check. Collected only for snapshots and diffs
+// (CollectOptions.Config). Payload: ContainerConfig.
+const ObsContainerConfig = "container.config"
+
+// ContainerConfig is the configuration of a container that a deploy can
+// change. Like every observation it is redacted before output: environment
+// values of secret-looking variables are masked, and free text (command,
+// health check) goes through the redaction rules.
+type ContainerConfig struct {
+	// Image is the configured reference, e.g. "redis:7.2".
+	Image string `json:"image"`
+	// ImageID is the ID of the image the container runs (sha256:…); it changes
+	// when a tag is re-pushed even if Image stays the same.
+	ImageID    string   `json:"image_id,omitempty"`
+	Entrypoint []string `json:"entrypoint,omitempty"`
+	Cmd        []string `json:"cmd,omitempty"`
+	User       string   `json:"user,omitempty"`
+	// Env maps variable names to values; secret-looking values are "****".
+	Env map[string]string `json:"env,omitempty"`
+	// MemoryLimitBytes is the hard memory limit; 0 = unlimited.
+	MemoryLimitBytes       int64 `json:"memory_limit_bytes,omitempty"`
+	MemoryReservationBytes int64 `json:"memory_reservation_bytes,omitempty"`
+	// CPULimit is the CPU limit in cores (from --cpus or quota/period); 0 = unlimited.
+	CPULimit   float64 `json:"cpu_limit,omitempty"`
+	CPUShares  int64   `json:"cpu_shares,omitempty"`
+	PidsLimit  int64   `json:"pids_limit,omitempty"`
+	Privileged bool    `json:"privileged,omitempty"`
+	// JVM is the Java heap configuration found in the environment or command.
+	JVM         *JVMSettings       `json:"jvm,omitempty"`
+	Mounts      []Mount            `json:"mounts,omitempty"`
+	Healthcheck *HealthcheckConfig `json:"healthcheck,omitempty"`
+}
+
+// JVMSettings are Java heap flags found in JAVA_OPTS, JAVA_TOOL_OPTIONS,
+// JDK_JAVA_OPTIONS, _JAVA_OPTIONS, any other variable or the command line.
+type JVMSettings struct {
+	// MaxHeapBytes comes from -Xmx; 0 when not set.
+	MaxHeapBytes int64 `json:"max_heap_bytes,omitempty"`
+	// MaxRAMPercentage comes from -XX:MaxRAMPercentage; 0 when not set.
+	MaxRAMPercentage float64 `json:"max_ram_percentage,omitempty"`
+	// Source names where the flags were found: "env JAVA_OPTS" or "command".
+	Source string `json:"source"`
+}
+
+// Mount is one filesystem mount of a container.
+type Mount struct {
+	// Type is bind, volume, tmpfs, …
+	Type string `json:"type"`
+	// Source is the host path (bind) or the volume name (volume).
+	Source      string `json:"source,omitempty"`
+	Destination string `json:"destination"`
+	ReadOnly    bool   `json:"read_only,omitempty"`
+}
+
+// HealthcheckConfig is a container's health check definition.
+type HealthcheckConfig struct {
+	// Test is the probe, e.g. ["CMD-SHELL", "pg_isready"]; ["NONE"] disables it.
+	Test            []string `json:"test,omitempty"`
+	IntervalSeconds float64  `json:"interval_seconds,omitempty"`
+	TimeoutSeconds  float64  `json:"timeout_seconds,omitempty"`
+	StartSeconds    float64  `json:"start_period_seconds,omitempty"`
+	Retries         int      `json:"retries,omitempty"`
+}
+
 // ContainerNetwork is a container's network identity and the hosts its
 // configuration points at.
 type ContainerNetwork struct {

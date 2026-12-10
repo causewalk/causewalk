@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **15 / 31 milestones**
+Progress: **16 / 31 milestones**
 
 ---
 
@@ -94,7 +94,8 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
   *Done 2026-12-09:* `graph.Infer` adds env-var/DSN references (values never stored), Nginx upstream/proxy_pass via the GET archive endpoint, observed TCP from `/proc/<pid>/net/tcp` (PIDs verified by cgroup), weak shared-network edges behind `--weak`; `stackdoctor graph -o text|json|dot|mermaid [--evidence]`; TUI dependency map (`m`); diagnosis uses the richer graph. Verified over SSH on a 40-container host: Harbor's Nginx upstreams, env and observed edges found; host-network containers are skipped for observed TCP (they showed the host's sockets).
 - [x] **M2.3 Multi-target workspace** — `stackdoctor.yaml` with environments, `--env`, parallel scans with bounded concurrency, partial-failure reporting.
   *Done 2026-12-10, checked on a real host (one reachable SSH target, one timing out, local Docker down: report completed with a per-target summary):* `stackdoctor.yaml` (workspace, settings.timeout/concurrency, environments → targets as definitions or names), found upwards from CWD or `--config`, read only on `--env`/`-t`; `--env`/`-e` on scan, diagnose, graph, tui; `target list` shows environments; errors with file:line; bounded parallel scan tested; per-target summary and `workspace`/`environment` in reports; docs/config.md.
-- [ ] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
+- [x] **M2.4 Snapshot & diff** — `snapshot create|list|show|delete`, semantic `diff` (image, env, limits incl. JVM heap, ports, mounts, health, restarts).
+  *Done 2026-12-10:* `snapshot create|list|show|delete` (redacted diagnose report without logs/events/journal, gzip JSON under the data dir, 0600), `container.config` observation (image + image ID, cmd, env, memory/CPU/pids limits, JVM heap, mounts, healthcheck) collected only for snapshots; pure `snapshot.Compare`; `diff A [B]` (one snapshot = compare with a live scan) in text, JSON and Markdown, `--exit-code`; findings and edges new/resolved; redaction corpus covers snapshot files and diff output. Real-host run found two bugs, fixed: the live rescan reconnected as the local user (snapshots now store target connection specs), and an unreachable side listed every service as removed (now `unscanned`, not compared). Re-verified over SSH on the real host: 41 services snapshotted (~30 KiB), immediate `diff` reports no changes.
 - [x] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
   *Done 2026-12-09:* linux provider over local exec and SSH (11 allowlisted read-only commands), `host.facts`/`host.journal` observations, host section in `scan`, detectors `linux.disk-full`, `inode-exhaustion`, `memory-pressure`, `cpu-saturation`, `unit-failed`, `kernel-oom-kill`, `filesystem-error` with scenarios; gaps for missing systemd/ss/PSI and partial journal access. Verified over SSH on a real Ubuntu 24.04 Docker host: pseudo filesystems filtered, no false positives, 40 containers + host within the 10 s target timeout.
 - [ ] **M2.6 Full correlation** — time-window linking, confidence propagation, explainable link reasons.

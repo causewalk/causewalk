@@ -34,6 +34,82 @@
       ],
       "type": "string"
     },
+    "ContainerConfig": {
+      "description": "ContainerConfig is the configuration of a container that a deploy can change. Like every observation it is redacted before output: environment values of secret-looking variables are masked, and free text (command, health check) goes through the redaction rules.",
+      "properties": {
+        "cmd": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cpu_limit": {
+          "description": "CPULimit is the CPU limit in cores (from --cpus or quota/period); 0 = unlimited.",
+          "type": "number"
+        },
+        "cpu_shares": {
+          "type": "integer"
+        },
+        "entrypoint": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Env maps variable names to values; secret-looking values are \"****\".",
+          "type": "object"
+        },
+        "healthcheck": {
+          "$ref": "#/$defs/HealthcheckConfig"
+        },
+        "image": {
+          "description": "Image is the configured reference, e.g. \"redis:7.2\".",
+          "type": "string"
+        },
+        "image_id": {
+          "description": "ImageID is the ID of the image the container runs (sha256:…); it changes when a tag is re-pushed even if Image stays the same.",
+          "type": "string"
+        },
+        "jvm": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/JVMSettings"
+            }
+          ],
+          "description": "JVM is the Java heap configuration found in the environment or command."
+        },
+        "memory_limit_bytes": {
+          "description": "MemoryLimitBytes is the hard memory limit; 0 = unlimited.",
+          "type": "integer"
+        },
+        "memory_reservation_bytes": {
+          "type": "integer"
+        },
+        "mounts": {
+          "items": {
+            "$ref": "#/$defs/Mount"
+          },
+          "type": "array"
+        },
+        "pids_limit": {
+          "type": "integer"
+        },
+        "privileged": {
+          "type": "boolean"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "image"
+      ],
+      "type": "object"
+    },
     "ContainerConnections": {
       "description": "ContainerConnections are TCP sockets of a container's network namespace.",
       "properties": {
@@ -496,6 +572,31 @@
       ],
       "type": "object"
     },
+    "HealthcheckConfig": {
+      "description": "HealthcheckConfig is a container's health check definition.",
+      "properties": {
+        "interval_seconds": {
+          "type": "number"
+        },
+        "retries": {
+          "type": "integer"
+        },
+        "start_period_seconds": {
+          "type": "number"
+        },
+        "test": {
+          "description": "Test is the probe, e.g. [\"CMD-SHELL\", \"pg_isready\"]; [\"NONE\"] disables it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "HostFacts": {
       "description": "HostFacts describes a Linux host. A nil section was not collected; a capability gap says why.",
       "properties": {
@@ -678,6 +779,27 @@
       ],
       "type": "object"
     },
+    "JVMSettings": {
+      "description": "JVMSettings are Java heap flags found in JAVA_OPTS, JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS, _JAVA_OPTIONS, any other variable or the command line.",
+      "properties": {
+        "max_heap_bytes": {
+          "description": "MaxHeapBytes comes from -Xmx; 0 when not set.",
+          "type": "integer"
+        },
+        "max_ram_percentage": {
+          "description": "MaxRAMPercentage comes from -XX:MaxRAMPercentage; 0 when not set.",
+          "type": "number"
+        },
+        "source": {
+          "description": "Source names where the flags were found: \"env JAVA_OPTS\" or \"command\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
     "JournalEntry": {
       "description": "JournalEntry is one journal entry. Message is always redacted.",
       "properties": {
@@ -752,6 +874,30 @@
       ],
       "type": "object"
     },
+    "Mount": {
+      "description": "Mount is one filesystem mount of a container.",
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Source is the host path (bind) or the volume name (volume).",
+          "type": "string"
+        },
+        "type": {
+          "description": "Type is bind, volume, tmpfs, …",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "destination"
+      ],
+      "type": "object"
+    },
     "NetworkAttachment": {
       "description": "NetworkAttachment is one network a container is connected to.",
       "properties": {
@@ -782,6 +928,25 @@
     },
     "Observation": {
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container.config"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/ContainerConfig"
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -945,7 +1110,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {

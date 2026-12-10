@@ -293,6 +293,15 @@ type Fixture struct {
 	NetworkMode string
 	// Files are served by the archive endpoint: absolute path → content.
 	Files map[string]string
+	// ImageID is the top-level Image (sha256:…); Cmd is Config.Cmd.
+	ImageID string
+	Cmd     []string
+	// Memory and NanoCPUs are HostConfig limits.
+	Memory, NanoCPUs int64
+	// Mounts are inspect Mounts ({"Type", "Source", "Name", "Destination", "RW"}).
+	Mounts []map[string]any
+	// Healthcheck is Config.Healthcheck ({"Test": [...], "Interval": ns, …}).
+	Healthcheck map[string]any
 }
 
 // Add registers the fixture with the daemon.
@@ -330,11 +339,17 @@ func (d *Daemon) Add(f Fixture) {
 	if mode == "" {
 		mode = "bridge"
 	}
+	cfg := map[string]any{"Image": f.Image, "Labels": f.Labels, "Env": f.Env, "ExposedPorts": exposed, "Cmd": f.Cmd}
+	if f.Healthcheck != nil {
+		cfg["Healthcheck"] = f.Healthcheck
+	}
 	inspect := map[string]any{
-		"Id": id, "Name": "/" + f.Name, "RestartCount": f.Restarts, "State": state,
-		"Config":          map[string]any{"Image": f.Image, "Labels": f.Labels, "Env": f.Env, "ExposedPorts": exposed},
-		"HostConfig":      map[string]any{"RestartPolicy": map[string]any{"Name": "unless-stopped"}, "NetworkMode": mode},
+		"Id": id, "Name": "/" + f.Name, "RestartCount": f.Restarts, "State": state, "Image": f.ImageID,
+		"Config": cfg,
+		"HostConfig": map[string]any{"RestartPolicy": map[string]any{"Name": "unless-stopped"}, "NetworkMode": mode,
+			"Memory": f.Memory, "NanoCpus": f.NanoCPUs},
 		"NetworkSettings": map[string]any{"Ports": ports, "Networks": f.Networks},
+		"Mounts":          f.Mounts,
 	}
 	d.AddContainer(summary, inspect)
 	if f.Files != nil {

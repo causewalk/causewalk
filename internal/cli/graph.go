@@ -24,8 +24,8 @@ func newGraphCmd(d deps) *cobra.Command {
 			"upstream/proxy_pass (high), host names in environment variables (medium) and TCP\n" +
 			"connections open at scan time (medium). --weak adds guesses from shared Docker\n" +
 			"networks (low); diagnosis never relies on those.\n\n" +
-			"Environment values are read only to find host names: they are never stored or\n" +
-			"printed. Like every command it is read-only.",
+			"Environment values are read only to find host names: graph never stores or prints\n" +
+			"them. Like every command it is read-only.",
 		Example: "  stackdoctor graph\n  stackdoctor graph --evidence\n  stackdoctor graph -o dot | dot -Tsvg > graph.svg\n" +
 			"  stackdoctor graph -o mermaid > graph.mmd\n  stackdoctor graph -t prod-app -o json",
 		Args: cobra.NoArgs,

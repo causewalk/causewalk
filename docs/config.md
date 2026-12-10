@@ -58,6 +58,15 @@ stackdoctor diagnose -t prod-db          # one target of the workspace
 
 The file is validated before anything connects. Errors name the file and line, e.g. `stackdoctor.yaml:12: environment production, target 2: set exactly one of ssh, context or local: true`. Unknown fields are errors, so typos do not silently change what is scanned.
 
+## Snapshots
+
+`stackdoctor snapshot create` stores snapshots on this machine only, never on a target:
+
+- `$XDG_DATA_HOME/stackdoctor/snapshots/` if set, else `~/Library/Application Support/stackdoctor/snapshots/` on macOS and `~/.local/share/stackdoctor/snapshots/` elsewhere;
+- one directory per workspace (`default` outside a workspace), one gzip-compressed JSON file per snapshot, mode 0600.
+
+They are redacted before they are written and hold no logs. `snapshot list`, `snapshot show NAME`, `snapshot delete NAME` manage them; a name used in two workspaces is written `WORKSPACE/NAME`.
+
 ## Partial failure
 
 Targets of an environment are scanned in parallel, at most `settings.concurrency` at a time, each with its own `settings.timeout`. One unreachable target never stops the others: it is listed with what failed, and the text output ends with a line like `3 targets: 2 scanned, 1 failed (prod-db).` Exit code 3 is used only when no target could be reached at all; otherwise `diagnose` exits on findings as usual (`--fail-on`).

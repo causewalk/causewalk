@@ -13,6 +13,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/connection"
 	"github.com/stackdoctor/stackdoctor/internal/discovery"
 	"github.com/stackdoctor/stackdoctor/internal/engine"
+	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/internal/providers/docker"
 	"github.com/stackdoctor/stackdoctor/internal/providers/linux"
 	"github.com/stackdoctor/stackdoctor/internal/report"
@@ -43,6 +44,8 @@ type deps struct {
 	// cwd is where the search for stackdoctor.yaml starts; nil in tests
 	// unless a test sets it.
 	cwd func() (string, error)
+	// snapshotDir is where snapshots are stored.
+	snapshotDir func() (string, error)
 	// interactive reports whether stdin and stdout are a terminal; runTUI
 	// starts the TUI. Nil in tests unless a test sets them.
 	interactive func() bool
@@ -57,6 +60,7 @@ func defaultDeps() deps {
 		sshEnv:      connection.OSSSHEnv,
 		interactive: stdioInteractive,
 		cwd:         os.Getwd,
+		snapshotDir: defaultSnapshotDir,
 		runTUI:      defaultRunTUI,
 		hostProviders: func() []discovery.Provider {
 			return []discovery.Provider{linux.New(time.Now)}
@@ -89,6 +93,9 @@ type collectFlags struct {
 	acceptNew  bool
 	env        string
 	configFile string
+	// preset targets bypass resolution (diff rescanning a snapshot's targets).
+	preset      []model.Target
+	presetScope scope
 }
 
 func (f *collectFlags) register(cmd *cobra.Command) {

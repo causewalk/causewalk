@@ -3,8 +3,11 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,14 +65,16 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 	// A line that also triggers a finding, so the secret would reach evidence.
 	logs = append(logs, dockertest.LogEntry{At: now.Add(-time.Minute), Stream: "stderr",
 		Text: "Error: connect ECONNREFUSED postgres://app:Xy7pQ2vL@db:5432/reporting"})
-	// Every corpus secret is also an environment value: env is read only for
-	// host names and must never reach any output, masked or not.
+	// Every corpus secret is also an environment value. Env reaches output
+	// only in snapshots and diffs (container.config), always redacted.
 	env := []string{"DATABASE_URL=postgres://app:EnvPw9x@leaky-db:5432/app", "CACHE_HOST=leaky-cache"}
 	for i, c := range corpus {
 		env = append(env, fmt.Sprintf("LEAK_%d=%s", i, c.text))
 	}
 	d.Add(dockertest.Fixture{ID: "l1", Name: "leaky-app-1", Image: "acme/app:1", Status: "running", Health: "unhealthy",
-		Labels: labels, ProbeOutput: "mongosh --username admin --password Mg0Flag --eval ping", Env: env})
+		Labels: labels, ProbeOutput: "mongosh --username admin --password Mg0Flag --eval ping", Env: env,
+		Cmd:         []string{"node", "server.js", "--db-password=Mg0Flag"},
+		Healthcheck: map[string]any{"Test": []string{"CMD-SHELL", "mongosh --username admin --password Mg0Flag --eval ping"}}})
 	d.AddLogs("l1", false, logs...)
 	d.Add(dockertest.Fixture{ID: "l2", Name: "leaky-web-1", Image: "nginx:1.27", Status: "exited", ExitCode: 128,
 		Labels:     compose("leaky", "web", "1"),
@@ -91,11 +96,46 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 		{[]string{"graph", "-o", "dot"}, false},
 		{[]string{"graph", "-o", "mermaid"}, false},
 	}
+	// Snapshots and diffs carry configuration (env, command, health check).
+	snapDir := filepath.Join(t.TempDir(), "snapshots")
+	snapDeps := testDeps(d.Host())
+	snapDeps.snapshotDir = func() (string, error) { return snapDir, nil }
+	if code := runWith([]string{"snapshot", "create", "--name", "leak"}, &bytes.Buffer{}, &bytes.Buffer{}, snapDeps); code != ExitOK {
+		t.Fatalf("snapshot create: exit %d", code)
+	}
+	runs = append(runs, []struct {
+		args      []string
+		showsData bool
+	}{
+		{[]string{"snapshot", "show", "leak", "-o", "json"}, true},
+		{[]string{"snapshot", "show", "leak", "--color", "never"}, false},
+		{[]string{"snapshot", "list"}, false},
+		{[]string{"diff", "leak", "-o", "json"}, false},
+		{[]string{"diff", "leak", "-o", "markdown"}, false},
+		{[]string{"diff", "leak", "leak", "--color", "always"}, false},
+	}...)
+	fh, err := os.Open(filepath.Join(snapDir, "default", "leak.json.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(fh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := io.ReadAll(zr)
+	fh.Close()
+	if !bytes.Contains(stored, []byte(`"container.config"`)) || !bytes.Contains(stored, []byte("****")) {
+		t.Fatal("snapshot file has no configuration or no mask; did the data reach it?")
+	}
+
 	for _, run := range runs {
 		args := run.args
 		var out, errOut bytes.Buffer
-		runWith(args, &out, &errOut, testDeps(d.Host()))
+		runWith(args, &out, &errOut, snapDeps)
 		all := out.String() + errOut.String()
+		if args[0] == "snapshot" && args[1] == "show" && args[len(args)-1] == "json" {
+			all += string(stored) // the file itself, checked once
+		}
 		if run.showsData && !strings.Contains(all, "****") {
 			t.Fatalf("%v: no mask in output; did the data reach it?\n%s", args, all)
 		}

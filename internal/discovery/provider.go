@@ -31,6 +31,9 @@ type CollectOptions struct {
 	Window time.Duration
 	// LogTail caps log lines per service; 0 disables log collection.
 	LogTail int
+	// Config adds configuration observations (container.config) for
+	// snapshots and diffs.
+	Config bool
 }
 
 // Collector gathers observations about discovered services (and the host).

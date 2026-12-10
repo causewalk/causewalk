@@ -31,6 +31,9 @@ type scope struct {
 // A workspace file is only read when --env or -t asks for it: a file found
 // in a parent directory never makes StackDoctor connect anywhere by itself.
 func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
+	if len(f.preset) > 0 {
+		return f.preset, f.presetScope, nil
+	}
 	if f.env != "" {
 		if len(f.targets) > 0 || f.contextArg != "" {
 			return nil, scope{}, usageError{errors.New("use either --env or -t/--context, not both")}

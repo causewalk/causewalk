@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/stackdoctor/stackdoctor/internal/graph"
 	"github.com/stackdoctor/stackdoctor/internal/model"
 	"github.com/stackdoctor/stackdoctor/internal/security"
+	"github.com/stackdoctor/stackdoctor/internal/snapshot"
 )
 
 // Stages recorded in model.TargetError.
@@ -91,6 +93,9 @@ type ScanRequest struct {
 	LogTail int
 	// WeakEdges adds low-confidence edges from shared Docker networks (Graph only).
 	WeakEdges bool
+	// Config collects configuration observations (container.config) used by
+	// snapshots and diffs.
+	Config bool
 	// Workspace and Environment label the report when targets come from a
 	// stackdoctor.yaml environment.
 	Workspace, Environment string
@@ -168,6 +173,26 @@ func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, e
 	}
 	return r, nil
 }
+
+// Snapshot diagnoses like Diagnose, with configuration observations, and
+// returns the redacted result as a snapshot without logs, events or journal.
+// It refuses to run with redaction turned off.
+func (e *Engine) Snapshot(ctx context.Context, name string, req ScanRequest) (snapshot.Snapshot, error) {
+	if !e.settings.RedactSecrets {
+		return snapshot.Snapshot{}, errors.New("snapshot: redaction is turned off; snapshots are always redacted")
+	}
+	req.Config = true
+	r, err := e.Diagnose(ctx, req)
+	if err != nil {
+		return snapshot.Snapshot{}, err
+	}
+	sn := snapshot.New(name, r)
+	sn.Targets = req.Targets
+	return sn, nil
+}
+
+// Diff compares two reports (snapshots or a live scan); see snapshot.Compare.
+func (e *Engine) Diff(from, to snapshot.Side) model.Diff { return snapshot.Compare(from, to) }
 
 // Graph scans like Scan and infers the dependency graph, without running rules.
 func (e *Engine) Graph(ctx context.Context, req ScanRequest) (model.Report, error) {
@@ -291,7 +316,7 @@ func redactLogLines(o model.Observation) model.Observation {
 }
 
 func collectOptions(req ScanRequest, s model.Settings) discovery.CollectOptions {
-	opt := discovery.CollectOptions{Concurrency: s.Concurrency, Window: req.Window, LogTail: req.LogTail}
+	opt := discovery.CollectOptions{Concurrency: s.Concurrency, Window: req.Window, LogTail: req.LogTail, Config: req.Config}
 	if opt.Window <= 0 {
 		opt.Window = DefaultWindow
 	}

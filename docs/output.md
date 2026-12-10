@@ -70,12 +70,46 @@ Findings:
 - **Adding** a field or an observation kind is not breaking. Ignore what you do not know.
 - **Renaming, removing or changing the meaning** of a field bumps `schema_version` and is listed in the changelog.
 
+## Snapshots and diff
+
+`stackdoctor snapshot create --name NAME` saves the redacted `diagnose` report (without logs, events or journal) with an extra `container.config` observation per container: image and image ID, command, environment (secret values `****`), memory/CPU/pids limits, JVM heap, mounts and health check. `snapshot show NAME -o json` prints the stored report in the schema above. See [config.md](config.md#snapshots) for where files are kept.
+
+`stackdoctor diff A B` (or `diff A`, which compares A with a scan made now) prints, per service, what changed:
+
+```
+~ shop-backend-1
+    image              acme/backend:1.4.0 → acme/backend:1.5.0
+    env.REDIS_TIMEOUT  5000 → 1000
+    memory_limit       4 GiB → 2 GiB  (halved)
+    jvm.max_heap       2 GiB → 1 GiB  (halved)
+    health             healthy → unhealthy
+    restart_count      0 → 3  (+3 restarts)
++ shop-worker-1  acme/worker:1.0.0
+```
+
+followed by host changes, new and resolved findings, and added or removed dependencies. `-o markdown` gives tables for a ticket or pull request; `-o json` gives:
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | Version of the diff format (1). |
+| `from`, `to` | `name`, `created_at`, `workspace`, `targets` of each side (`to.name` is `now` for a live scan). |
+| `targets_added`, `targets_removed` | Targets on one side only. |
+| `unscanned` | `target`, `side`, `reason`: targets that could not be scanned on one side; they are not compared. |
+| `services[]` | `service`, `target`, `name`, `status` (`added`, `removed`, `changed`) and `changes[]`. |
+| `hosts[]` | `target` and `changes[]` of host facts. |
+| `changes[]` | `field` (`image`, `image_id`, `env.NAME`, `memory_limit`, `cpu_limit`, `jvm.max_heap`, `mount /path`, `port`, `network`, `health`, `restart_count`, `disk /mount`, `failed_unit`, …), `from`, `to` (display strings; empty = absent) and `note` (`halved`, `+3 restarts`, `added`, …). |
+| `findings_new`, `findings_resolved` | `rule_id`, `title`, `severity`, `services`. |
+| `edges_added`, `edges_removed` | `from`, `to`, `source`, `confidence`. |
+| `notes` | What could not be compared, e.g. masked secret values. |
+
+A secret value is `****` on both sides, so a changed password is not reported; the diff notes this.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | `0` | Success. For `diagnose`: no finding at or above `--fail-on`. |
-| `1` | `diagnose` found at least one finding at or above `--fail-on` (default `critical`). |
+| `1` | `diagnose` found at least one finding at or above `--fail-on` (default `critical`); `diff --exit-code` found changes. |
 | `2` | Usage or configuration error: unknown flag or value, invalid rule file (`rules validate`). |
 | `3` | Could not connect to any target, so nothing was checked. |
 | `4` | Internal error (a bug; please report it). |

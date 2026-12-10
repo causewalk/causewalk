@@ -29,30 +29,64 @@ type ContainerSummary struct {
 
 // ContainerJSON is the subset of GET /containers/{id}/json we use.
 type ContainerJSON struct {
-	ID           string         `json:"Id"`
-	Name         string         `json:"Name"`
+	ID   string `json:"Id"`
+	Name string `json:"Name"`
+	// Image is the ID (sha256:…) of the image the container was created from.
+	Image        string         `json:"Image"`
 	RestartCount int            `json:"RestartCount"`
 	State        ContainerState `json:"State"`
 	Config       struct {
 		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
 		Tty    bool              `json:"Tty"`
-		// Env is read only to find host references (graph.EnvReferences);
-		// values never leave the provider.
+		// Env feeds host references (graph.EnvReferences) and, for snapshots,
+		// container.config, which the engine redacts before output.
 		Env          []string            `json:"Env"`
 		ExposedPorts map[string]struct{} `json:"ExposedPorts"`
+		Cmd          []string            `json:"Cmd"`
+		Entrypoint   []string            `json:"Entrypoint"`
+		User         string              `json:"User"`
+		Healthcheck  *HealthConfig       `json:"Healthcheck"`
 	} `json:"Config"`
 	HostConfig struct {
 		RestartPolicy struct {
 			Name string `json:"Name"`
 		} `json:"RestartPolicy"`
-		NetworkMode string `json:"NetworkMode"`
+		NetworkMode       string `json:"NetworkMode"`
+		Memory            int64  `json:"Memory"`
+		MemoryReservation int64  `json:"MemoryReservation"`
+		NanoCPUs          int64  `json:"NanoCpus"`
+		CPUQuota          int64  `json:"CpuQuota"`
+		CPUPeriod         int64  `json:"CpuPeriod"`
+		CPUShares         int64  `json:"CpuShares"`
+		PidsLimit         *int64 `json:"PidsLimit"`
+		Privileged        bool   `json:"Privileged"`
 	} `json:"HostConfig"`
+	Mounts          []MountPoint `json:"Mounts"`
 	NetworkSettings struct {
 		// Ports maps "5432/tcp" to host bindings (nil when not published).
 		Ports    map[string][]PortBinding    `json:"Ports"`
 		Networks map[string]EndpointSettings `json:"Networks"`
 	} `json:"NetworkSettings"`
+}
+
+// HealthConfig is a container's health check definition. Durations are in
+// nanoseconds; zero means the default.
+type HealthConfig struct {
+	Test        []string `json:"Test"`
+	Interval    int64    `json:"Interval"`
+	Timeout     int64    `json:"Timeout"`
+	StartPeriod int64    `json:"StartPeriod"`
+	Retries     int      `json:"Retries"`
+}
+
+// MountPoint is one mount of an inspected container.
+type MountPoint struct {
+	Type        string `json:"Type"`
+	Name        string `json:"Name"`
+	Source      string `json:"Source"`
+	Destination string `json:"Destination"`
+	RW          bool   `json:"RW"`
 }
 
 // EndpointSettings is a container's attachment to one network.
