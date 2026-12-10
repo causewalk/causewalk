@@ -182,6 +182,35 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 		}
 	}
 
+	// MCP responses carry the same data, including configuration (inspect_service).
+	md, err := snapDeps.mcpDeps("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mcpOut bytes.Buffer
+	for _, c := range mcpCalls(t, md.mcpBackend(""), []mcpCall{
+		{"scan_target", nil}, {"list_services", nil}, {"diagnose", map[string]any{"min_severity": "info"}},
+		{"get_findings", nil}, {"get_dependency_graph", map[string]any{"include_weak": true}},
+		{"inspect_service", map[string]any{"service": "leaky-app-1"}}, {"inspect_service", map[string]any{"service": "leaky-web-1"}},
+		{"get_logs", map[string]any{"service": "leaky-app-1", "lines": 500}}, {"list_snapshots", nil},
+		{"compare_snapshots", map[string]any{"from": "leak"}}, {"compare_snapshots", map[string]any{"from": "leak", "to": "leak"}},
+	}) {
+		mcpOut.WriteString(c + "\n")
+	}
+	if !strings.Contains(mcpOut.String(), "****") || !strings.Contains(mcpOut.String(), "LEAK_0") {
+		t.Fatalf("mcp: no mask or no configuration in the responses; did the data reach them?\n%s", mcpOut.String())
+	}
+	for _, c := range corpus {
+		if strings.Contains(mcpOut.String(), c.secret) {
+			t.Errorf("mcp: secret %q leaked", c.secret)
+		}
+	}
+	for _, sec := range []string{"Xy7pQ2vL", "Mg0Flag", "R3disUrlPw", "EnvPw9x"} {
+		if strings.Contains(mcpOut.String(), sec) {
+			t.Errorf("mcp: secret %q leaked", sec)
+		}
+	}
+
 	// Credentials in DOCKER_HOST must not reach stdout or stderr either.
 	for _, args := range [][]string{{"scan"}, {"diagnose", "-o", "json"}} {
 		var out, errOut bytes.Buffer

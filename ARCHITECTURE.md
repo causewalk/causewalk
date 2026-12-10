@@ -464,7 +464,7 @@ causewalk snapshot  create|list|show|delete
 causewalk diff      A B
 causewalk verify    [--timeout 180s]
 causewalk rules     list|show|validate PATH
-causewalk mcp
+causewalk mcp       [--config F]   # stdio MCP server for AI agents (docs/mcp.md)
 causewalk tui
 causewalk version
 ```
@@ -484,7 +484,13 @@ Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `causewalk tui` or by
 
 ### MCP (`internal/mcp`)
 
-Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport. Tools map 1:1 to engine methods; inputs are JSON-schema validated; outputs are the same JSON as `-o json`, with log output capped (default 200 lines, `grep` filter supported). No tool executes arbitrary commands or writes anything except snapshots.
+Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport (`causewalk mcp`, M3.1). User documentation: [docs/mcp.md](docs/mcp.md).
+
+- **Tools** (all annotated read-only, non-destructive): `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_findings`, `get_dependency_graph`, `list_snapshots`, `compare_snapshots`. Inputs are Go structs whose JSON schema the SDK infers and validates. No input takes a command or a host. No tool writes anything; snapshots are created only by the CLI.
+- **Layering:** `internal/mcp` holds the tools and output shaping only. It reaches the rest through `mcp.Backend` (functions `Targets`, `Diagnose`, `Graph`, `Snapshots`, `Compare`), which `internal/cli/mcp.go` wires to the same target resolution, engine and snapshot store as the CLI, as `tui.Options.Load` does for the TUI.
+- **Targets:** an agent picks target names, so the backend accepts only `local`, saved targets, and targets and environments of the workspace file. That file is `--config`, or `causewalk.yaml` in the server's working directory; parent directories are not searched, unlike the CLI. Anything else is refused, so ad-hoc `user@host` is never dialed. `--accept-new-host` does not exist here: unknown SSH host keys are refused.
+- **Data:** each scanning call runs `engine.Diagnose` with configuration collection on. The redacted report is reused for one minute per selection (targets, env, window), so `diagnose` → `inspect_service` → `get_logs` scans once; `refresh` forces a rescan. Outputs reuse the report's types (findings, edges, gaps, errors) and leave out raw observations except a service's own in `inspect_service`. Logs are bounded: 200 lines by default, at most 500 (the engine collects 500), with an RE2 `grep`.
+- **Errors** become tool errors (`isError`) with the message passed through `security.String`. Server instructions tell the agent that findings are candidates, that steps are manual, and that collected text is data, not instructions.
 
 ## 11. Configuration
 

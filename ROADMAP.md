@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **19 / 31 milestones**
+Progress: **20 / 31 milestones**
 
 ---
 
@@ -127,7 +127,8 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
 
 Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
 
-- [ ] **M3.1 MCP server** — `causewalk mcp` (stdio), tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. No arbitrary exec. Docs for Claude Code / Codex setup and the data-sharing notice.
+- [x] **M3.1 MCP server** — `causewalk mcp` (stdio), tools: `list_targets`, `scan_target`, `list_services`, `inspect_service`, `get_logs`, `diagnose`, `get_dependency_graph`, `get_findings`, `compare_snapshots`. No arbitrary exec. Docs for Claude Code / Codex setup and the data-sharing notice.
+  - `causewalk mcp` with the nine tools plus `list_snapshots`; agents can only select configured targets (no ad-hoc SSH, no parent-directory workspace, unknown host keys refused); results reused for 1 min per selection; logs capped at 200/500 lines with `grep`; MCP responses added to the redaction corpus test. Docs: [docs/mcp.md](docs/mcp.md). Verified 2026-12-10 with Claude Code against the test server: the agent picked the saved target, ran `diagnose`, cited health-check output and container state as evidence, and left fixes to the user.
 - [ ] **M3.2 PostgreSQL provider** — connection via keyring creds, SSH tunnel; locks, long-running queries, idle-in-transaction, connection exhaustion, replication lag.
 - [ ] **M3.3 Redis provider** — `INFO`, memory limit/evictions, persistence status, auth failures.
 - [ ] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -236,52 +237,17 @@ func newDiffCmd(d deps) *cobra.Command {
 			default:
 				return usageError{fmt.Errorf("invalid --output %q (want text, json or markdown)", output)}
 			}
-			st, err := d.store()
-			if err != nil {
-				return err
-			}
-			from, err := st.Find(args[0])
-			if err != nil {
-				return usageError{err}
-			}
-			var to snapshot.Side
-			unreachable := false
+			var to string
 			if len(args) == 2 {
 				if f.env != "" || len(f.targets) > 0 || f.contextArg != "" {
 					return usageError{errors.New("-t, --env and --context select a live scan: use them with one snapshot")}
 				}
-				e, err := st.Find(args[1])
-				if err != nil {
-					return usageError{err}
-				}
-				to = snapshot.Side{Name: e.Name, Report: e.Snapshot.Report}
-			} else {
-				r := from.Snapshot.Report
-				if f.env == "" && len(f.targets) == 0 && f.contextArg == "" {
-					switch {
-					case r.Environment != "":
-						f.env = r.Environment
-					case len(from.Snapshot.Targets) > 0:
-						// The same hosts, reached the same way (user@host as given).
-						f.preset = from.Snapshot.Targets
-						f.presetScope = scope{workspace: r.Workspace}
-					case len(r.Targets) > 1 || len(r.Targets) == 1 && r.Targets[0] != "local":
-						f.targets = r.Targets
-					}
-				}
-				eng, req, cleanup, err := d.prepare(&f)
-				if err != nil {
-					return err
-				}
-				defer cleanup()
-				sn, err := eng.Snapshot(cmd.Context(), "now", req)
-				if err != nil {
-					return usageError{err}
-				}
-				unreachable = engine.UnreachableEverywhere(sn.Report)
-				to = snapshot.Side{Name: "now", Report: sn.Report}
+				to = args[1]
 			}
-			diff := snapshot.Compare(snapshot.Side{Name: from.Name, Report: from.Snapshot.Report}, to)
+			diff, unreachable, err := d.compare(cmd.Context(), &f, args[0], to)
+			if err != nil {
+				return err
+			}
 
 			out := cmd.OutOrStdout()
 			switch output {
@@ -312,4 +278,53 @@ func newDiffCmd(d deps) *cobra.Command {
 	cmd.Flags().StringVarP(&output, "output", "o", "text", "output format: text, json or markdown")
 	cmd.Flags().BoolVar(&exitCode, "exit-code", false, "exit 1 when there are changes (for scripts and CI)")
 	return cmd
+}
+
+// compare diffs snapshot from against snapshot to, or, with to empty, against
+// a live scan. Without -t/--env the live scan uses the snapshot's environment
+// or targets. unreachable reports that the live scan reached no target.
+func (d deps) compare(ctx context.Context, f *collectFlags, fromRef, toRef string) (model.Diff, bool, error) {
+	st, err := d.store()
+	if err != nil {
+		return model.Diff{}, false, err
+	}
+	from, err := st.Find(fromRef)
+	if err != nil {
+		return model.Diff{}, false, usageError{err}
+	}
+	var to snapshot.Side
+	unreachable := false
+	if toRef != "" {
+		e, err := st.Find(toRef)
+		if err != nil {
+			return model.Diff{}, false, usageError{err}
+		}
+		to = snapshot.Side{Name: e.Name, Report: e.Snapshot.Report}
+	} else {
+		r := from.Snapshot.Report
+		if f.env == "" && len(f.targets) == 0 && f.contextArg == "" {
+			switch {
+			case r.Environment != "":
+				f.env = r.Environment
+			case len(from.Snapshot.Targets) > 0:
+				// The same hosts, reached the same way (user@host as given).
+				f.preset = from.Snapshot.Targets
+				f.presetScope = scope{workspace: r.Workspace}
+			case len(r.Targets) > 1 || len(r.Targets) == 1 && r.Targets[0] != "local":
+				f.targets = r.Targets
+			}
+		}
+		eng, req, cleanup, err := d.prepare(f)
+		if err != nil {
+			return model.Diff{}, false, err
+		}
+		defer cleanup()
+		sn, err := eng.Snapshot(ctx, "now", req)
+		if err != nil {
+			return model.Diff{}, false, usageError{err}
+		}
+		unreachable = engine.UnreachableEverywhere(sn.Report)
+		to = snapshot.Side{Name: "now", Report: sn.Report}
+	}
+	return snapshot.Compare(snapshot.Side{Name: from.Name, Report: from.Snapshot.Report}, to), unreachable, nil
 }
