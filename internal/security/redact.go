@@ -65,6 +65,10 @@ var rules = []rule{
 	{regexp.MustCompile(`(\bredis-cli\b[^\n]*?\s-a\s+)(\S+)`), "${1}" + Mask},
 	// mysql/mariadb -p<password> (no space; -P is the port)
 	{regexp.MustCompile(`(\b(?:mysql|mysqladmin|mysqldump|mariadb|mariadb-admin|mariadb-dump)\b[^\n]*?\s-p)([^\s-]\S*)`), "${1}" + Mask},
+	// SQL: CREATE/ALTER ROLE … [ENCRYPTED] PASSWORD 'x' (PostgreSQL), IDENTIFIED BY 'x' (MySQL);
+	// statement text reaches reports through pg_stat_activity.
+	{regexp.MustCompile(`(?i)(\bpassword\s+)E?'(?:[^']|'')*'`), "${1}'" + Mask + "'"},
+	{regexp.MustCompile(`(?i)(\bidentified\s+(?:with\s+\S+\s+)?by\s+)'(?:[^']|'')*'`), "${1}'" + Mask + "'"},
 	// key = "quoted value with spaces" / 'single quoted'
 	{regexp.MustCompile(`(?i)(` + keyName + `` + keySep + `)"[^"]*"`), "${1}\"" + Mask + "\""},
 	{regexp.MustCompile(`(?i)(` + keyName + `` + keySep + `)'[^']*'`), "${1}'" + Mask + "'"},

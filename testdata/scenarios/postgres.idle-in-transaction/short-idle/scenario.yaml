@@ -1,0 +1,20 @@
+description: Sessions idle in transaction for 2 minutes and idle (outside a transaction) for hours are normal.
+source: pg_stat_activity of PostgreSQL 16.4.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop-db
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { idle: 30, "idle in transaction": 1 }
+      all_stats_visible: true
+      sessions:
+        - { pid: 812, user: shop, application: stock-worker, state: idle in transaction, query_seconds: 120, xact_seconds: 121, state_seconds: 120, query: "SELECT * FROM stock WHERE sku = 'A-100' FOR UPDATE" }
+        - { pid: 813, user: shop, application: orders-api, state: idle, query_seconds: 9000, xact_seconds: 0, state_seconds: 9000, query: "COMMIT" }
+expect: []

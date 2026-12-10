@@ -1,0 +1,22 @@
+description: A reporting query has been active for 1h12m (error); a second one for 7m (warning). A session waiting on a lock is left to postgres.lock-wait.
+source: pg_stat_activity of PostgreSQL 15.8 (query text shortened).
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: dwh-db
+    type: postgres
+    postgres:
+      address: 127.0.0.1:5433
+      user: causewalk
+      version: "15.8"
+      version_num: 150008
+      in_recovery: false
+      max_connections: 200
+      reserved_connections: 3
+      connections: { active: 3, idle: 20 }
+      all_stats_visible: true
+      sessions:
+        - { pid: 4121, user: report, application: metabase, client: 10.0.4.20, state: active, query_seconds: 4320, xact_seconds: 4320, state_seconds: 4320, query: "SELECT o.customer_id, sum(l.amount) FROM orders o JOIN order_lines l ON l.order_id = o.id GROUP BY 1" }
+        - { pid: 4188, user: report, application: metabase, client: 10.0.4.20, state: active, query_seconds: 431, xact_seconds: 431, state_seconds: 431, wait_event_type: IO, wait_event: DataFileRead, query: "SELECT count(*) FROM events WHERE created_at > now() - interval '90 days'" }
+        - { pid: 4200, user: app, application: api, client: 10.0.4.11, state: active, query_seconds: 900, xact_seconds: 900, state_seconds: 900, wait_event_type: Lock, wait_event: relation, blocked_by: [4121], query: "ALTER TABLE orders ADD COLUMN note text" }
+expect:
+  - { service: dwh-db, severity: error, confidence: high }

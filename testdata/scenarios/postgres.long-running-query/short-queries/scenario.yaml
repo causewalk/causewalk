@@ -1,0 +1,21 @@
+description: Active statements of 40 s and 4m59s, and an idle session from yesterday, are not long-running queries.
+source: pg_stat_activity of PostgreSQL 15.8.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: dwh-db
+    type: postgres
+    postgres:
+      address: 127.0.0.1:5433
+      user: causewalk
+      version: "15.8"
+      version_num: 150008
+      in_recovery: false
+      max_connections: 200
+      reserved_connections: 3
+      connections: { active: 2, idle: 20 }
+      all_stats_visible: true
+      sessions:
+        - { pid: 501, user: app, application: api, state: active, query_seconds: 40, xact_seconds: 40, state_seconds: 40, query: "SELECT * FROM orders WHERE id = $1" }
+        - { pid: 502, user: report, application: metabase, state: active, query_seconds: 299, xact_seconds: 299, state_seconds: 299, query: "SELECT count(*) FROM events" }
+        - { pid: 503, user: app, application: api, state: idle, query_seconds: 86400, xact_seconds: 0, state_seconds: 86400, query: "SELECT 1" }
+expect: []

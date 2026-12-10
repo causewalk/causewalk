@@ -1,0 +1,18 @@
+description: 70 of 97 usable connections (72%) is below the 85% threshold.
+source: pg_stat_activity and settings of PostgreSQL 16.4 in Docker under normal load.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop-db
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { active: 6, idle: 64 }
+      all_stats_visible: true
+      sessions: []
+expect: []

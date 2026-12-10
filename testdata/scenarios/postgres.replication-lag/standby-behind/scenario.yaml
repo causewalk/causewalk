@@ -1,0 +1,39 @@
+description: The primary sees one standby 14 minutes behind (error) and another in catchup; the standby itself reports pending WAL 14 minutes old.
+source: pg_stat_replication and pg_stat_wal_receiver of PostgreSQL 16.4 streaming replication, standby slowed by a long query with max_standby_streaming_delay = -1.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: db-primary
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { active: 2, idle: 10 }
+      all_stats_visible: true
+      sessions: []
+      replication:
+        replicas:
+          - { name: db-replica-1, client: 172.18.0.4, state: streaming, sync_state: async, replay_lag_seconds: 842.5, replay_lag_bytes: 734003200 }
+          - { name: db-replica-2, client: 172.18.0.8, state: catchup, sync_state: async, replay_lag_seconds: null, replay_lag_bytes: 52428800 }
+  - name: db-replica-1
+    type: postgres
+    postgres:
+      address: 172.18.0.4:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: true
+      max_connections: 100
+      reserved_connections: 3
+      connections: { active: 1, idle: 4 }
+      all_stats_visible: true
+      sessions: []
+      replication:
+        receiver: { status: streaming, replay_delay_seconds: 845.1, pending_bytes: 734003200 }
+expect:
+  - { service: db-primary, severity: error, confidence: high }
+  - { service: db-replica-1, severity: error, confidence: high }

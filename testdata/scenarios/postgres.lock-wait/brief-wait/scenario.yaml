@@ -1,0 +1,20 @@
+description: A session blocked for 4 seconds by a running UPDATE is ordinary contention, below the 30 s threshold.
+source: pg_stat_activity of PostgreSQL 16.4.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop-db
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { active: 2, idle: 30 }
+      all_stats_visible: true
+      sessions:
+        - { pid: 700, user: shop, application: orders-api, state: active, query_seconds: 6, xact_seconds: 6, state_seconds: 6, query: "UPDATE stock SET reserved = 0 WHERE sku LIKE 'A-%'" }
+        - { pid: 701, user: shop, application: orders-api, state: active, query_seconds: 4, xact_seconds: 4, state_seconds: 4, wait_event_type: Lock, wait_event: transactionid, blocked_by: [700], query: "UPDATE stock SET reserved = 1 WHERE sku = 'A-100'" }
+expect: []

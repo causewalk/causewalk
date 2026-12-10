@@ -357,6 +357,7 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.C
 	}
 	defer conn.Close()
 
+	var enrichers []discovery.Provider
 	for _, p := range e.providers {
 		if !providerEnabled(t, p.Name()) {
 			continue
@@ -369,6 +370,9 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.C
 		}
 		if !ok {
 			continue
+		}
+		if _, isE := p.(discovery.Enricher); isE {
+			enrichers = append(enrichers, p)
 		}
 
 		var svcs []model.Service
@@ -391,6 +395,16 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.C
 			}
 			res.observations = append(res.observations, obs...)
 		}
+	}
+	// Enrichers run last so they see what every other provider found.
+	for _, p := range enrichers {
+		obs, gaps, err := p.(discovery.Enricher).Enrich(ctx, t, conn, res.services, res.observations, opt)
+		res.gaps = append(res.gaps, gaps...)
+		if err != nil {
+			fail(StageCollect, fmt.Errorf("%s: %w", p.Name(), err))
+			continue
+		}
+		res.observations = append(res.observations, obs...)
 	}
 	return res
 }

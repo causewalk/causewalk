@@ -16,6 +16,7 @@ import (
 	"github.com/causewalk/causewalk/internal/model"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/report"
 	"github.com/causewalk/causewalk/internal/tui"
 	"github.com/causewalk/causewalk/internal/version"
@@ -50,6 +51,9 @@ type deps struct {
 	// starts the TUI. Nil in tests unless a test sets them.
 	interactive func() bool
 	runTUI      func(context.Context, tui.Options) error
+	// secrets is the OS keyring for database passwords; nil in tests, which
+	// also leaves the postgres provider out.
+	secrets connection.Secrets
 }
 
 func defaultDeps() deps {
@@ -62,6 +66,7 @@ func defaultDeps() deps {
 		cwd:         os.Getwd,
 		snapshotDir: defaultSnapshotDir,
 		runTUI:      defaultRunTUI,
+		secrets:     connection.OSKeyring{},
 		hostProviders: func() []discovery.Provider {
 			return []discovery.Provider{linux.New(time.Now)}
 		},
@@ -197,6 +202,9 @@ func (d deps) providers() ([]discovery.Provider, func(), error) {
 	ps := []discovery.Provider{dp}
 	if d.hostProviders != nil {
 		ps = append(ps, d.hostProviders()...)
+	}
+	if d.secrets != nil {
+		ps = append(ps, postgres.New(d.secrets, d.now))
 	}
 	return ps, func() { dp.Close() }, nil
 }

@@ -40,7 +40,7 @@ environments:
         ssh: deploy@10.0.0.5     # user@host[:port] or an ~/.ssh/config alias
       - name: prod-db
         ssh: prod-db
-        providers: [linux]       # optional: only these providers (docker, linux)
+        providers: [linux]       # optional: only these providers (docker, linux, postgres)
       - prod-cache               # just a name: a saved target, an ~/.ssh/config alias or user@host
   development:
     targets:
@@ -61,6 +61,8 @@ causewalk tui --env production
 causewalk diagnose -t prod-db          # one target of the workspace
 ```
 
+A target can also say how to log in to its PostgreSQL containers (`postgres:` with `service`, `user`, `password: keyring://NAME`, …), in `causewalk.yaml` or in a saved target in `config.yaml`. See [postgres.md](postgres.md).
+
 ### Where the file is read from
 
 `--config PATH`, or the first `causewalk.yaml` found in the working directory or a parent directory (like `.git`). The file is **only read when you ask for it**: with `--env`, or with `-t NAME` naming one of its targets. A plain `causewalk scan` always scans this machine, so a workspace file in a parent directory can never make Causewalk connect somewhere on its own.
@@ -68,7 +70,7 @@ causewalk diagnose -t prod-db          # one target of the workspace
 ### What cannot be configured
 
 - Read-only mode and secret redaction are always on; there is no setting to turn them off.
-- No passwords, keys or tokens: SSH uses your agent and keys, host keys are checked against `known_hosts`.
+- No passwords, keys or tokens: SSH uses your agent and keys, host keys are checked against `known_hosts`. Database passwords are stored with `causewalk secret set NAME` in the OS keyring and referred to as `keyring://NAME`; a plain password in a config file is an error.
 
 ### Errors
 

@@ -36,6 +36,53 @@ func (f fakeProvider) Discover(_ context.Context, t model.Target, _ connection.C
 
 var _ discovery.Discoverer = fakeProvider{}
 
+// enricher records what it was given and adds one observation per service.
+type enricher struct {
+	mu   sync.Mutex
+	seen []int
+}
+
+func (*enricher) Name() string { return "enricher" }
+func (*enricher) Applies(context.Context, model.Target, connection.Conn) (bool, []model.CapabilityGap, error) {
+	return true, nil, nil
+}
+
+func (e *enricher) Enrich(_ context.Context, t model.Target, _ connection.Conn, svcs []model.Service, _ []model.Observation, _ discovery.CollectOptions) ([]model.Observation, []model.CapabilityGap, error) {
+	e.mu.Lock()
+	e.seen = append(e.seen, len(svcs))
+	e.mu.Unlock()
+	var out []model.Observation
+	for _, s := range svcs {
+		o, err := model.NewObservation(t.Name, "enricher", "test.enriched", s.ID, time.Unix(0, 0), map[string]string{"note": "password=Hunter2x"})
+		if err != nil {
+			return nil, nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil, nil
+}
+
+// TestEnricherRunsLast: an enricher listed before the discovering provider
+// still sees its services, and what it adds is redacted like everything else.
+func TestEnricherRunsLast(t *testing.T) {
+	t.Parallel()
+	en := &enricher{}
+	e := New("test", []discovery.Provider{en, fakeProvider{}})
+	r, err := e.Scan(context.Background(), ScanRequest{Targets: []model.Target{localTarget("a")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(en.seen) != 1 || en.seen[0] != 1 {
+		t.Fatalf("enricher saw %v services, want [1]", en.seen)
+	}
+	if len(r.Observations) != 1 || r.Observations[0].Kind != "test.enriched" {
+		t.Fatalf("observations %+v", r.Observations)
+	}
+	if strings.Contains(string(r.Observations[0].Data), "Hunter2x") {
+		t.Errorf("enriched observation not redacted: %s", r.Observations[0].Data)
+	}
+}
+
 func localTarget(name string) model.Target {
 	return model.Target{Name: name, Connection: model.ConnectionSpec{Type: model.ConnLocal}}
 }

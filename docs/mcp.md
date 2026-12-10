@@ -13,6 +13,7 @@ Everything a tool returns goes to the agent, and **the agent may send it to its 
 - container configuration, including environment variable names and values (`inspect_service`),
 - log lines and journal entries (`get_logs`, finding evidence),
 - host facts: OS, kernel, load, memory, disks, listening ports.
+- for PostgreSQL targets with a configured login: connection counts, client users/applications/addresses and the start of running SQL statements, which can contain data from your tables ([postgres.md](postgres.md)).
 
 Causewalk redacts secrets before any of this leaves the engine: passwords in URLs, `password=`/`token=`-style pairs, bearer tokens, private keys, known token formats, and the values of environment variables whose names look secret. **Redaction is best effort.** A secret in a format Causewalk does not recognise can pass. Only connect an agent to targets whose data you are allowed to share with your model provider.
 

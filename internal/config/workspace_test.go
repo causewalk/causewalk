@@ -83,6 +83,8 @@ func TestParseWorkspaceErrors(t *testing.T) {
 		{"local reserved", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: local, ssh: a}", `"local" is reserved`},
 		{"unknown provider", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: a, ssh: a, providers: [k8s]}", `unknown provider "k8s"`},
 		{"unknown target key", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: a, ssh: a, password: x}", "field password not found"},
+		{"postgres password in plain text", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: a, ssh: a, postgres: [{service: db, user: u, password: hunter2}]}", "password must be keyring://NAME"},
+		{"postgres unknown key", "workspace: w\nenvironments:\n  prod:\n    targets:\n      - {name: a, ssh: a, postgres: [{service: db, user: u, host: x}]}", "field host not found"},
 		{"duplicate environment", "workspace: w\nenvironments:\n  prod: {targets: [a]}\n  prod: {targets: [b]}", "environment prod is defined twice"},
 	}
 	for _, tt := range tests {
@@ -93,6 +95,34 @@ func TestParseWorkspaceErrors(t *testing.T) {
 				t.Errorf("error %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseWorkspacePostgres(t *testing.T) {
+	t.Parallel()
+	src := `workspace: w
+environments:
+  prod:
+    targets:
+      - name: db
+        ssh: deploy@db
+        providers: [docker, postgres]
+        postgres:
+          - service: shop-db
+            user: causewalk
+            password: keyring://prod-pg
+            sslmode: require
+          - service: "*"
+            user: monitor
+`
+	w, err := ParseWorkspace("causewalk.yaml", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod, _ := w.Env("prod")
+	pg := prod.Entries[0].Target.Postgres
+	if len(pg) != 2 || pg[0].Service != "shop-db" || pg[0].Password != "keyring://prod-pg" || pg[0].SSLMode != "require" || pg[1].Service != "*" {
+		t.Errorf("postgres access %+v", pg)
 	}
 }
 

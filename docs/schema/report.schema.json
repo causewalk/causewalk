@@ -1147,6 +1147,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "postgres.status"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/PostgresStatus"
+              }
+            }
+          }
         }
       ],
       "description": "Observation is normalized data collected about a target or service at a point in time. Data is kept as raw JSON so that observations recorded from real systems can be replayed byte-for-byte in scenario tests and snapshots. Typed payloads are defined per Kind and decoded with Decode.",
@@ -1159,7 +1178,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal, postgres.status. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {
@@ -1241,6 +1260,231 @@
       "required": [
         "container_port",
         "protocol"
+      ],
+      "type": "object"
+    },
+    "PostgresClientCount": {
+      "description": "PostgresClientCount is a number of sessions from one user, application and address.",
+      "properties": {
+        "application": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "count"
+      ],
+      "type": "object"
+    },
+    "PostgresReceiver": {
+      "description": "PostgresReceiver is the WAL receiver of a standby.",
+      "properties": {
+        "pending_bytes": {
+          "description": "PendingBytes is WAL received but not yet replayed. When it is 0 the standby is caught up, however old the last transaction is.",
+          "type": "integer"
+        },
+        "replay_delay_seconds": {
+          "description": "ReplayDelaySeconds is now() minus the commit time of the last replayed transaction; null before anything was replayed.",
+          "type": "number"
+        },
+        "status": {
+          "description": "Status is pg_stat_wal_receiver.status (streaming, …); empty when no receiver is running.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "replay_delay_seconds",
+        "pending_bytes"
+      ],
+      "type": "object"
+    },
+    "PostgresReplica": {
+      "description": "PostgresReplica is one row of pg_stat_replication.",
+      "properties": {
+        "client": {
+          "type": "string"
+        },
+        "name": {
+          "description": "Name is the standby's application_name.",
+          "type": "string"
+        },
+        "replay_lag_bytes": {
+          "description": "ReplayLagBytes is WAL written on the primary but not yet replayed.",
+          "type": "integer"
+        },
+        "replay_lag_seconds": {
+          "description": "ReplayLagSeconds is null when the standby is idle and caught up.",
+          "type": "number"
+        },
+        "state": {
+          "type": "string"
+        },
+        "sync_state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "replay_lag_seconds",
+        "replay_lag_bytes"
+      ],
+      "type": "object"
+    },
+    "PostgresReplication": {
+      "description": "PostgresReplication is the replication state seen from one server.",
+      "properties": {
+        "receiver": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PostgresReceiver"
+            }
+          ],
+          "description": "Receiver is the WAL receiver of a standby; nil on a primary."
+        },
+        "replicas": {
+          "description": "Replicas are standbys streaming from this server (primary side).",
+          "items": {
+            "$ref": "#/$defs/PostgresReplica"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "PostgresSession": {
+      "description": "PostgresSession is one row of pg_stat_activity.",
+      "properties": {
+        "application": {
+          "type": "string"
+        },
+        "blocked_by": {
+          "description": "BlockedBy are the PIDs holding locks this session waits for.",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "client": {
+          "description": "Client is the client address; empty for Unix sockets or hidden rows.",
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "query": {
+          "description": "Query is the start of the statement (at most 300 characters), redacted.",
+          "type": "string"
+        },
+        "query_seconds": {
+          "description": "QuerySeconds, XactSeconds and StateSeconds are the ages of the current query, transaction and state; 0 when not applicable.",
+          "type": "number"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_seconds": {
+          "type": "number"
+        },
+        "user": {
+          "type": "string"
+        },
+        "wait_event": {
+          "type": "string"
+        },
+        "wait_event_type": {
+          "type": "string"
+        },
+        "xact_seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "pid",
+        "state",
+        "query_seconds",
+        "xact_seconds",
+        "state_seconds"
+      ],
+      "type": "object"
+    },
+    "PostgresStatus": {
+      "description": "PostgresStatus is what Causewalk read from PostgreSQL's statistics views. Durations are computed by the server (now() minus a start time), so they do not depend on the clock of the machine running Causewalk.",
+      "properties": {
+        "address": {
+          "description": "Address is where Causewalk connected, from the target's point of view.",
+          "type": "string"
+        },
+        "all_stats_visible": {
+          "description": "AllStatsVisible is false when the role cannot see other roles' sessions (grant pg_monitor to fix); sessions and queries are then incomplete.",
+          "type": "boolean"
+        },
+        "connections": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Connections counts client sessions by state (active, idle, idle in transaction, …); \"unknown\" when the role may not see the state.",
+          "type": "object"
+        },
+        "in_recovery": {
+          "description": "InRecovery is true on a standby.",
+          "type": "boolean"
+        },
+        "max_connections": {
+          "type": "integer"
+        },
+        "replication": {
+          "$ref": "#/$defs/PostgresReplication"
+        },
+        "reserved_connections": {
+          "description": "ReservedConnections are slots only superusers (and, from PostgreSQL 16, pg_use_reserved_connections) may use.",
+          "type": "integer"
+        },
+        "sessions": {
+          "description": "Sessions are blocked sessions, their blockers, and non-idle sessions whose transaction or query is older than 30 seconds; oldest first, at most 25.",
+          "items": {
+            "$ref": "#/$defs/PostgresSession"
+          },
+          "type": "array"
+        },
+        "top_clients": {
+          "description": "TopClients are the users/applications/addresses with the most sessions, at most 5.",
+          "items": {
+            "$ref": "#/$defs/PostgresClientCount"
+          },
+          "type": "array"
+        },
+        "user": {
+          "type": "string"
+        },
+        "version": {
+          "description": "Version is server_version, e.g. \"16.4\".",
+          "type": "string"
+        },
+        "version_num": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "address",
+        "user",
+        "version",
+        "version_num",
+        "in_recovery",
+        "max_connections",
+        "reserved_connections",
+        "connections",
+        "all_stats_visible",
+        "sessions"
       ],
       "type": "object"
     },

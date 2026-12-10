@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/causewalk/causewalk/internal/model"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/rules"
 )
 
@@ -52,8 +54,10 @@ type scenarioSvc struct {
 	ComposeService string            `yaml:"compose_service"`
 	Labels         map[string]string `yaml:"labels"`
 	State          map[string]any    `yaml:"state"`
-	Logs           []scenarioLog     `yaml:"logs"`
-	Events         *struct {
+	// Postgres is a postgres.status payload (public JSON field names).
+	Postgres map[string]any `yaml:"postgres"`
+	Logs     []scenarioLog  `yaml:"logs"`
+	Events   *struct {
 		Since     string          `yaml:"since"`
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
@@ -135,6 +139,23 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 				t.Fatalf("service %s state: %v", s.Name, err)
 			}
 			obs(id, model.ObsContainerState, st)
+		}
+		if s.Postgres != nil {
+			b, err := json.Marshal(s.Postgres)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dec := json.NewDecoder(strings.NewReader(string(b)))
+			dec.DisallowUnknownFields()
+			var st model.PostgresStatus
+			if err := dec.Decode(&st); err != nil {
+				t.Fatalf("service %s postgres: %v", s.Name, err)
+			}
+			o, err := model.NewObservation(target, "postgres", model.ObsPostgresStatus, id, sc.CollectedAt, st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Observations = append(in.Observations, o)
 		}
 		if s.Logs != nil {
 			l := model.ContainerLogs{Since: sc.CollectedAt.Add(-30 * time.Minute), Tail: 500, Lines: []model.LogLine{}}
@@ -224,7 +245,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, append(docker.Detectors(), linux.Detectors()...)...)
+	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors())...)
 	if err != nil {
 		t.Fatal(err)
 	}

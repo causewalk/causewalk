@@ -1,0 +1,36 @@
+description: An idle primary has a caught-up standby (replay_lag null); the standby's last replayed transaction is 3 hours old but no WAL is pending, so it is not behind.
+source: pg_stat_replication and pg_stat_wal_receiver of PostgreSQL 16.4 on a quiet night.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: db-primary
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { idle: 10 }
+      all_stats_visible: true
+      sessions: []
+      replication:
+        replicas:
+          - { name: db-replica-1, client: 172.18.0.4, state: streaming, sync_state: async, replay_lag_seconds: null, replay_lag_bytes: 0 }
+  - name: db-replica-1
+    type: postgres
+    postgres:
+      address: 172.18.0.4:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: true
+      max_connections: 100
+      reserved_connections: 3
+      connections: { idle: 4 }
+      all_stats_visible: true
+      sessions: []
+      replication:
+        receiver: { status: streaming, replay_delay_seconds: 10800, pending_bytes: 0 }
+expect: []

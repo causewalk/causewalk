@@ -1,0 +1,22 @@
+description: Two orders-api sessions have waited 10m and 95s for a row lock held by a session idle in transaction (error).
+source: pg_stat_activity of PostgreSQL 16.4; reproduced with BEGIN; UPDATE … and no COMMIT.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop-db
+    type: postgres
+    postgres:
+      address: 172.18.0.3:5432
+      user: causewalk
+      version: "16.4"
+      version_num: 160004
+      in_recovery: false
+      max_connections: 100
+      reserved_connections: 3
+      connections: { active: 2, idle: 30, "idle in transaction": 1 }
+      all_stats_visible: true
+      sessions:
+        - { pid: 812, user: shop, application: stock-worker, client: 172.18.0.7, state: idle in transaction, query_seconds: 845, xact_seconds: 846, state_seconds: 845, wait_event_type: Client, wait_event: ClientRead, query: "UPDATE stock SET reserved = reserved + 1 WHERE sku = 'A-100'" }
+        - { pid: 901, user: shop, application: orders-api, client: 172.18.0.5, state: active, query_seconds: 610, xact_seconds: 610, state_seconds: 610, wait_event_type: Lock, wait_event: transactionid, blocked_by: [812], query: "UPDATE stock SET reserved = reserved - 1 WHERE sku = 'A-100'" }
+        - { pid: 902, user: shop, application: orders-api, client: 172.18.0.5, state: active, query_seconds: 95, xact_seconds: 95, state_seconds: 95, wait_event_type: Lock, wait_event: transactionid, blocked_by: [812], query: "UPDATE stock SET reserved = reserved - 1 WHERE sku = 'A-100'" }
+expect:
+  - { service: shop-db, severity: error, confidence: high }

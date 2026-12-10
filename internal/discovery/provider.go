@@ -40,3 +40,11 @@ type CollectOptions struct {
 type Collector interface {
 	Collect(ctx context.Context, t model.Target, c connection.Conn, svcs []model.Service, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
 }
+
+// Enricher collects observations about services other providers discovered,
+// e.g. the postgres provider measures PostgreSQL containers found by docker.
+// The engine calls it once per target after every provider's Discover and
+// Collect, with all services and observations of that target so far.
+type Enricher interface {
+	Enrich(ctx context.Context, t model.Target, c connection.Conn, svcs []model.Service, obs []model.Observation, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
+}

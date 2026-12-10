@@ -30,10 +30,10 @@ discovery        diagnostics                 snapshot
    │           correlation · recommend)
    │                 ▲
    ▼                 │
- model ◄──── graph ──┘          security (redaction · keyring)
+ model ◄──── graph ──┘          security (redaction)
    ▲
    │
-connection  (local socket · SSH · docker context · TLS)  ← only layer that touches the network
+connection  (local socket · SSH · docker context · keyring)  ← only layer that touches the network or the OS keyring
 ```
 
 ### Layering rules
@@ -223,6 +223,13 @@ type Collector interface {
     Collect(ctx context.Context, t Target, c connection.Conn, svcs []model.Service, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
 }
 
+// Enricher measures services *other* providers discovered (postgres measures
+// the PostgreSQL containers docker found). The engine runs every enricher once
+// per target after all Discover/Collect calls, with everything found so far.
+type Enricher interface {
+    Enrich(ctx context.Context, t Target, c connection.Conn, svcs []model.Service, obs []model.Observation, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
+}
+
 type EdgeInferrer interface {
     InferEdges(svcs []model.Service, obs []model.Observation) []model.Edge   // pure
 }
@@ -240,7 +247,7 @@ type Detector interface {                                                    // 
 |---|---|---|---|---|
 | `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `causewalk.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
 | `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
-| `postgres` (v0.3) | — / endpoint | `pg_stat_activity`, locks, settings | — | long query, idle-in-tx, connection exhaustion, lock wait |
+| `postgres` (v0.3, M3.2) | — (Enricher over docker's `postgres` containers; native endpoints in M3.4) | `postgres.status`: settings, connections by state and top clients, blocked/blocking and long sessions (`pg_stat_activity`, `pg_blocking_pids`), replication (`pg_stat_replication` / `pg_stat_wal_receiver`) | — | connections near limit, long-running query, idle in transaction, lock wait, replication lag |
 | `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
 | `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |
 
@@ -260,6 +267,7 @@ for each target (parallel, bounded by settings.concurrency):
     providers := registry.Applicable(target, conn)
     services  := ∪ p.Discover()
     obs, gaps := ∪ p.Collect(services)                   // each collector has its own timeout
+    obs, gaps += ∪ e.Enrich(all services, all obs)       // enrichers (postgres) run last
     redact(obs)                                          // before anything leaves the engine
 merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 ```
@@ -410,7 +418,7 @@ Correlation never deletes findings; it annotates them.
 ## 8. Snapshot & diff (`internal/snapshot`)
 
 - Snapshot (M2.4, `internal/snapshot`) = the redacted `Diagnose` report (services, observations, edges, findings, gaps, errors, `workspace`/`environment`) plus `snapshot_version`, `name`, `created_at` and `targets` (the resolved targets with their connection spec, e.g. `ssh` + `user@host`, so `diff NAME` rescans the same hosts the same way; a target *name* alone is not enough, an ad-hoc `user@host` target is named after the host). `engine.Snapshot` sets `ScanRequest.Config`, which makes the docker provider add a `container.config` observation per container: image ref and image ID, entrypoint/cmd, user, env (as a map, so the redactor masks secret-looking keys whole and runs the free-text rules on the rest), memory/CPU/pids limits, privileged, JVM heap (`-Xmx`, `-XX:MaxRAMPercentage` parsed from `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, any other variable, then the command line), mounts and the healthcheck definition. `scan`/`diagnose`/`graph` do not collect it, so their output is unchanged.
-- Logs, events and the journal are dropped from snapshots: they describe a time window, not a state, are large, and are where unrecognised secrets are most likely.
+- Logs, events, the journal and `postgres.status` (sessions and their statements) are dropped from snapshots: they describe a time window or who was connected, not a state, are large, and are where unrecognised secrets are most likely.
 - Storage: `$XDG_DATA_HOME/causewalk/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/causewalk/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
 - Secret values are masked (`****`) on both sides, so a changed password does not show as a change; the diff says so in a note rather than storing a hash (even a truncated hash of a weak password can be brute-forced from a shared snapshot). `// TODO(design)`: a keyed fingerprint with a local key would allow "changed" without that risk.
 - Diff is **semantic**, keyed by `ServiceID`:
@@ -436,13 +444,15 @@ Correlation never deletes findings; it annotates them.
   - **URLs and DSNs**: userinfo password (`postgres://user:****@db`, `redis://:****@cache`), Oracle `user/****@`, Azure `AccountKey=` and SAS `sig=`, Slack webhook paths; `key=value` pairs inside JDBC/.NET/libpq connection strings.
   - **Config and log syntax**: `key=value`, `key: value`, `"key": "value"`, `key => value`, quoted values with spaces.
   - **Command lines** (probe output, entrypoints): `--password x`, `--db-password=x`, `--token x`, `redis-cli -a x`, `mysql -px`.
+  - **SQL** (statement text from `pg_stat_activity`): `[ENCRYPTED] PASSWORD 'x'`, `IDENTIFIED BY 'x'`.
   - **HTTP headers**: `Authorization`/`Proxy-Authorization` (scheme kept, value masked), `Cookie`/`Set-Cookie`.
   - **Token formats**: JWT, AWS access keys, GitHub, GitLab, Slack, OpenAI/Anthropic-style `sk-`, Stripe secret keys, Google API keys, npm, Docker Hub PATs, Vault, SendGrid, PEM private keys.
   - **Multi-line secrets**: log lines of one container are redacted as a sequence, so a PEM key printed over several lines is masked line by line (`security.Lines`).
   - Implementation (`internal/security`): the engine redacts each target's result before merging it into the report: service labels and meta, every string inside every observation payload (generic JSON walk; any string under a sensitive key is masked outright), gap reasons and error messages. An observation whose payload cannot be parsed is **dropped** with a gap (fail closed). `Diagnose` runs a second pass over derived text (finding evidence, link reasons, steps, edge evidence), and the CLI redacts error messages before printing them to stderr.
   - **Tests**: `testdata/redaction/corpus.txt` lists fake secrets with the text they appear in; `internal/security` checks each pattern and over-redaction cases, and `internal/cli`'s `TestNoSecretInAnyOutput` plants the whole corpus in logs, labels, probe output, start errors and `DOCKER_HOST`, then asserts that no secret appears in any command × format (scan/diagnose × text/colour/JSON, stdout and stderr). Every new pattern gets a corpus line.
   - Redaction is best effort: an unknown token format in free text can pass. Output that leaves the machine (MCP, shared reports) must be treated accordingly.
-- **Credentials**: `github.com/zalando/go-keyring`; config refers to `keyring://name`.
+- **Credentials**: database passwords live only in the OS keyring (`github.com/zalando/go-keyring`: macOS Keychain via `/usr/bin/security`, the password passed on stdin, never argv; Secret Service over D-Bus on Linux). `connection.OSKeyring` is the only code that touches it (it reaches outside the process, so it sits in `internal/connection`, not here). Config refers to `keyring://NAME`; a plain password in a config file is a validation error. `causewalk secret set NAME` reads the password without echo (or the first line of stdin) and never prints it.
+- **Database sessions** (postgres provider): fixed `SELECT`s over statistics views only, in a session started with `default_transaction_read_only=on`, `statement_timeout=5s`, `lock_timeout=1s`, `idle_in_transaction_session_timeout=10s`, `application_name=causewalk`. The connection string is built from validated identifiers; `~/.pgpass`, service files and `PGHOST`/`PGPASSWORD` are not used. Every connection goes through the target's `connection.Dialer` (an SSH `direct-tcpip` channel for remote targets): the database port never has to be exposed.
 - **No writes**: the Docker client can only send `GET` requests (a single `do` method hard-codes the method); there is no code path that could start, stop or modify a container. Tests assert that the fake daemon only ever sees `GET`.
 - **Telemetry**: none. No network calls except to configured targets.
 
@@ -464,6 +474,7 @@ causewalk snapshot  create|list|show|delete
 causewalk diff      A B
 causewalk verify    [--timeout 180s]
 causewalk rules     list|show|validate PATH
+causewalk secret    set|delete NAME   # database passwords in the OS keyring
 causewalk mcp       [--config F]   # stdio MCP server for AI agents (docs/mcp.md)
 causewalk tui
 causewalk version
@@ -498,6 +509,7 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport 
 - Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. A Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically: without `-t`, with `--context`, and for `docker-context` targets saved or defined in a workspace (`cli.sshContext`), so the docker provider never dials an `ssh://` endpoint itself.
 - `target import docker-contexts` (M2.7) reads `contexts/meta/*/meta.json` through `connection.ListDockerContexts` (files only; `docker` is not run). It saves `unix://` contexts as `docker-context` targets and `ssh://` contexts as `ssh` targets, skips TCP/npipe, and never overwrites a saved target.
 - Workspace config (M2.3, `internal/config/workspace.go`): `causewalk.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
+- Database logins (M3.2): a target (saved or in `causewalk.yaml`) may list `postgres:` entries `{service, user, database, password: keyring://NAME, sslmode, port}`; `service` is a container name, Compose service or `*`. See [docs/postgres.md](docs/postgres.md).
 - Workspace settings: `timeout` (per target, 1s–10m) and `concurrency` (targets at once, 1–32) only. `read_only` and `redact_secrets` are not settable. Unknown fields are errors; errors carry file:line.
 - Reports carry `workspace` and `environment`; text output prints the scope first and a per-target summary last (`3 targets: 2 scanned, 1 failed (prod-db).`). Exit 3 only when no target was reachable.
 - Precedence: flags > workspace file > user config > defaults. (`CAUSEWALK_*` environment variables: planned.)
@@ -512,7 +524,7 @@ causewalk/
 │   ├── cli/                  # cobra commands → engine
 │   ├── engine/               # orchestration facade
 │   ├── model/                # core types, JSON schema
-│   ├── connection/           # local, ssh, dockerctx, command allowlist (sshtest/: in-process SSH server for tests)
+│   ├── connection/           # local, ssh, dockerctx, command allowlist, OS keyring (sshtest/: in-process SSH server for tests)
 │   ├── discovery/            # provider registry, type classification
 │   ├── providers/
 │   │   ├── docker/
@@ -523,7 +535,7 @@ causewalk/
 │   ├── graph/
 │   ├── diagnostics/          # rule loader, matcher, correlation, recommendation
 │   ├── snapshot/
-│   ├── security/             # redaction, keyring
+│   ├── security/             # redaction
 │   ├── config/               # user config file (saved targets)
 │   ├── report/               # text / json / markdown renderers
 │   ├── tui/
@@ -549,7 +561,7 @@ causewalk/
 | TUI | `charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `github.com/charmbracelet/x/ansi` (ANSI-aware wrap/truncate; already a Bubble Tea dependency). `bubbles` is not needed yet: the pager and spinner are a few lines each |
 | Docker | Own minimal GET-only Engine API client (`internal/providers/docker/client.go`), see ADR-008 |
 | SSH | `golang.org/x/crypto/ssh`, `.../knownhosts`, `.../agent`; `github.com/kevinburke/ssh_config` |
-| Postgres | `github.com/jackc/pgx/v5` |
+| Postgres | `github.com/jackc/pgx/v5` (protocol, SCRAM/MD5 auth, TLS; dials through `connection.Dialer`) |
 | Redis | `github.com/redis/go-redis/v9` |
 | Keyring | `github.com/zalando/go-keyring` |
 | MCP | `github.com/modelcontextprotocol/go-sdk` |
@@ -588,5 +600,6 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | 006 | Remote Docker via SSH socket forwarding, `docker system dial-stdio` fallback (same API client either way; no CLI output parsing) | Accepted |
 | 007 | Read-only; no mutating actions in MVP | Accepted |
 | 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. Reading files (Nginx config) uses `GET /containers/{id}/archive`, never `exec`. | Accepted |
+| 009 | Database checks log in over the network (through the target's dialer) with a role and a keyring password the user configured. A container's own `POSTGRES_PASSWORD` is never used, although it would make the checks zero-config: it is usually the superuser's, and using a secret read from the target without being asked would surprise users. `docker exec psql` is ruled out by ADR-008. | Accepted |
 
 Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

@@ -53,6 +53,8 @@ type Snapshot struct {
 	// Host and Journal are keyed by the host service of a Linux target.
 	Host    map[model.ServiceID]Observed[model.HostFacts]
 	Journal map[model.ServiceID]Observed[model.HostJournal]
+	// Postgres is keyed by the PostgreSQL service (provider postgres).
+	Postgres map[model.ServiceID]Observed[model.PostgresStatus]
 }
 
 // Observed is a decoded observation payload with its collection time.
@@ -72,6 +74,7 @@ func NewSnapshot(in Input) *Snapshot {
 		Events:   map[model.ServiceID]Observed[model.ContainerEvents]{},
 		Host:     map[model.ServiceID]Observed[model.HostFacts]{},
 		Journal:  map[model.ServiceID]Observed[model.HostJournal]{},
+		Postgres: map[model.ServiceID]Observed[model.PostgresStatus]{},
 	}
 	for _, o := range in.Observations {
 		if o.Service == "" {
@@ -88,6 +91,8 @@ func NewSnapshot(in Input) *Snapshot {
 			decodeInto(o, s.Host)
 		case model.ObsHostJournal:
 			decodeInto(o, s.Journal)
+		case model.ObsPostgresStatus:
+			decodeInto(o, s.Postgres)
 		}
 	}
 	return s

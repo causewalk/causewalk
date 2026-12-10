@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -13,6 +14,7 @@ import (
 	"github.com/causewalk/causewalk/internal/diagnostics"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/linux"
+	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/rules"
 )
 
@@ -23,7 +25,7 @@ func builtinDiagnostics() (*diagnostics.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules are invalid: %w", err)
 	}
-	return diagnostics.New(rs, append(docker.Detectors(), linux.Detectors()...)...)
+	return diagnostics.New(rs, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors())...)
 }
 
 func newRulesCmd() *cobra.Command {

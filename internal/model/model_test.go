@@ -162,6 +162,15 @@ func TestTargetValidate(t *testing.T) {
 		{"ctx no name", Target{Name: "x", Connection: ConnectionSpec{Type: ConnDockerContext}}, false},
 		{"bad type", Target{Name: "x", Connection: ConnectionSpec{Type: "telnet"}}, false},
 		{"bad name", Target{Name: "has space", Connection: ConnectionSpec{Type: ConnLocal}}, false},
+		{"postgres ok", pgTarget(PostgresAccess{Service: "*", User: "causewalk", Password: "keyring://pg", SSLMode: "require"}), true},
+		{"postgres no password", pgTarget(PostgresAccess{Service: "db", User: "monitor"}), true},
+		{"postgres plain password", pgTarget(PostgresAccess{Service: "db", User: "u", Password: "hunter2"}), false},
+		{"postgres bad secret name", pgTarget(PostgresAccess{Service: "db", User: "u", Password: "keyring://a b"}), false},
+		{"postgres no service", pgTarget(PostgresAccess{User: "u"}), false},
+		{"postgres injected user", pgTarget(PostgresAccess{Service: "db", User: "u password=x"}), false},
+		{"postgres injected database", pgTarget(PostgresAccess{Service: "db", User: "u", Database: "d host=evil"}), false},
+		{"postgres verify-full unsupported", pgTarget(PostgresAccess{Service: "db", User: "u", SSLMode: "verify-full"}), false},
+		{"postgres duplicate", pgTarget(PostgresAccess{Service: "db", User: "u"}, PostgresAccess{Service: "db", User: "v"}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -171,6 +180,10 @@ func TestTargetValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func pgTarget(a ...PostgresAccess) Target {
+	return Target{Name: "db", Connection: ConnectionSpec{Type: ConnLocal}, Postgres: a}
 }
 
 func TestObservationRoundTrip(t *testing.T) {

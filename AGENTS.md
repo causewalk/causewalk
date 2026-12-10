@@ -41,7 +41,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 |---|---|
 | `cmd/causewalk/` | `main.go` only |
 | `internal/model/` | Core types; the JSON output schema. No internal imports. |
-| `internal/connection/` | local / ssh / docker-context connections, command allowlist; `sshtest/` in-process SSH server |
+| `internal/connection/` | local / ssh / docker-context connections, command allowlist, OS keyring; `sshtest/` in-process SSH server |
 | `internal/config/` | User config file (saved targets) |
 | `internal/providers/<name>/` | One provider per technology |
 | `internal/discovery/` | Provider registry, image → service type table |
@@ -49,7 +49,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 | `internal/diagnostics/` | Rule loader/matcher, correlation, recommendations |
 | `internal/engine/` | Orchestration facade used by all frontends |
 | `internal/snapshot/` | Snapshot store and semantic diff |
-| `internal/security/` | Redaction, keyring |
+| `internal/security/` | Redaction |
 | `internal/report/` | text / json / markdown renderers |
 | `internal/cli/`, `internal/tui/`, `internal/mcp/` | Frontends |
 | `rules/` | Built-in YAML rules (embedded with `go:embed`) |

@@ -39,6 +39,8 @@ type Target struct {
 	Connection  ConnectionSpec `json:"connection" yaml:"connection"`
 	// Providers enabled for this target; empty means auto-detect.
 	Providers []string `json:"providers,omitempty" yaml:"providers,omitempty"`
+	// Postgres says how to log in to the target's PostgreSQL services.
+	Postgres []PostgresAccess `json:"postgres,omitempty" yaml:"postgres,omitempty"`
 }
 
 // Validate checks the target definition for structural errors.
@@ -48,6 +50,16 @@ func (t Target) Validate() error {
 	}
 	if err := t.Connection.Validate(); err != nil {
 		return fmt.Errorf("target %s: %w", t.Name, err)
+	}
+	seen := map[string]bool{}
+	for _, a := range t.Postgres {
+		if err := a.Validate(); err != nil {
+			return fmt.Errorf("target %s: %w", t.Name, err)
+		}
+		if seen[a.Service] {
+			return fmt.Errorf("target %s: postgres service %s is listed twice", t.Name, a.Service)
+		}
+		seen[a.Service] = true
 	}
 	return nil
 }

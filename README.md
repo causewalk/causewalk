@@ -6,7 +6,7 @@ An open-source infrastructure diagnostic engine for humans and AI agents.
 
 `Agentless` · `Local-first` · `Read-only` · `AI-optional` · `Extensible`
 
-> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `causewalk` (or `causewalk tui`) in a terminal to browse services, logs and findings interactively, and `causewalk graph` (`-o dot|mermaid`) to see who depends on whom. A `causewalk.yaml` groups targets into environments: `causewalk diagnose --env production` checks them all in parallel (see [docs/config.md](docs/config.md)). `causewalk snapshot create --name before` and later `causewalk diff before` show what a deploy changed: image, env, limits, JVM heap, ports, mounts, health, restarts. `causewalk mcp` lets AI agents (Claude Code, Codex …) diagnose through read-only tools (see [docs/mcp.md](docs/mcp.md)). See [ROADMAP.md](ROADMAP.md).
+> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `causewalk` (or `causewalk tui`) in a terminal to browse services, logs and findings interactively, and `causewalk graph` (`-o dot|mermaid`) to see who depends on whom. A `causewalk.yaml` groups targets into environments: `causewalk diagnose --env production` checks them all in parallel (see [docs/config.md](docs/config.md)). `causewalk snapshot create --name before` and later `causewalk diff before` show what a deploy changed: image, env, limits, JVM heap, ports, mounts, health, restarts. `causewalk mcp` lets AI agents (Claude Code, Codex …) diagnose through read-only tools (see [docs/mcp.md](docs/mcp.md)). With a monitoring login (password in the OS keyring) it also checks PostgreSQL containers for connection exhaustion, long queries, idle transactions, lock waits and replication lag (see [docs/postgres.md](docs/postgres.md)). See [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -89,6 +89,7 @@ Requires Go 1.26+.
 - [docs/config.md](docs/config.md): targets, `causewalk.yaml` workspaces and environments
 - [docs/output.md](docs/output.md): text and JSON output, exit codes
 - [docs/mcp.md](docs/mcp.md): MCP server for AI agents: setup, tools, what is shared
+- [docs/postgres.md](docs/postgres.md): PostgreSQL checks: monitoring role, keyring password, what is read
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents (and humans)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute
 - [docs/releasing.md](docs/releasing.md): how a release is cut

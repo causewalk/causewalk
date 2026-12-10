@@ -50,3 +50,8 @@ npm_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789 in .npmrc	npm_AbCdEfGhIjKlMnOpQrStUvWxY
 docker login with dckr_pat_AbCdEfGhIjKlMnOpQrSt12	dckr_pat_AbCdEfGhIjKlMnOpQrSt12
 SENDGRID SG.AbCdEfGhIjKlMnOpQrStUv.WxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz0	WxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz0
 webhook https://hooks.slack.com/services/T0123ABCD/B0456EFGH/aBcDeFgHiJkLmNoPqRsTuVwX	aBcDeFgHiJkLmNoPqRsTuVwX
+# SQL statements (pg_stat_activity query text)
+ALTER ROLE app WITH ENCRYPTED PASSWORD 'SqlR0lePw' VALID UNTIL 'infinity'	SqlR0lePw
+CREATE USER report PASSWORD 'it''s-SqlPw2'	SqlPw2
+alter user app password E'Esc4pedPw'	Esc4pedPw
+CREATE USER 'app'@'%' IDENTIFIED BY 'MyS4lPw'	MyS4lPw
