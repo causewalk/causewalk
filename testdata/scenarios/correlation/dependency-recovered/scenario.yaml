@@ -1,0 +1,25 @@
+description: >
+  Redis logged AOF corruption 50 minutes ago but has been running and healthy
+  since (no current state problem). The backend's connection errors began 47
+  minutes later: Redis had recovered, so it is not linked as their cause; the
+  backend's errors stay an unexplained symptom.
+source: Redis 7.2 and Spring Boot/Lettuce log formats.
+collected_at: 2026-12-09T09:00:00Z
+services:
+  - name: kfks-redis-1
+    type: redis
+    project: kfks
+    compose_service: redis
+    state: { status: running, running: true, health: healthy, restart_count: 1 }
+    logs:
+      - { at: -50m, text: "1:M 09 Dec 2026 08:10:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>" }
+  - name: kfks-backend-1
+    type: spring-boot
+    project: kfks
+    compose_service: backend
+    labels: { com.docker.compose.depends_on: "redis:service_started:false" }
+    state: { status: running, running: true }
+    logs:
+      - { at: -3m, stream: stderr, text: "Caused by: io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: redis/172.18.0.3:6379" }
+root_causes:
+  - { rule: redis.aof-corruption, service: kfks-redis-1, impacts: [] }

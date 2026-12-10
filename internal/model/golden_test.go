@@ -28,6 +28,8 @@ func exampleReport(t *testing.T) Report {
 	}
 
 	redisFinding := FindingID("redis.aof-corruption", []ServiceID{redis})
+	const linkReason = "kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis), " +
+		"and kfks-redis-1 showed problems 4s earlier; Redis AOF corruption likely explains it"
 	backendFinding := FindingID("app.connection-refused", []ServiceID{backend})
 
 	r := NewReport("0.1.0", base.Add(5*time.Second))
@@ -76,7 +78,11 @@ func exampleReport(t *testing.T) Report {
 				{Service: backend, Source: "logs", At: base.Add(2 * time.Second), Text: "Unable to connect to Redis; nested exception is io.lettuce.core.RedisConnectionException"},
 			},
 			CausedBy:    []string{redisFinding},
-			LinkReasons: []string{"backend depends on redis (compose_depends_on, high) and its errors began 4s after redis restarts"},
+			LinkReasons: []string{linkReason},
+			Links: []Link{{
+				Cause: redisFinding, Kind: LinkDependency, Confidence: ConfidenceHigh, Edge: &r.Edges[0],
+				LagSeconds: new(4), Reason: linkReason,
+			}},
 		},
 	}
 	r.Gaps = []CapabilityGap{{

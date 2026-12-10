@@ -518,9 +518,16 @@
           "type": "array"
         },
         "link_reasons": {
-          "description": "LinkReasons explains each correlation link in plain language.",
+          "description": "LinkReasons explains each correlation link in plain language, in the order of Links (the same text as links[].reason).",
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "links": {
+          "description": "Links are the correlation links to the findings in CausedBy, strongest first.",
+          "items": {
+            "$ref": "#/$defs/Link"
           },
           "type": "array"
         },
@@ -826,6 +833,48 @@
         "at",
         "priority",
         "message"
+      ],
+      "type": "object"
+    },
+    "Link": {
+      "description": "Link is one correlation link from a finding to a finding that likely explains it. Like findings, links are candidates: Confidence says how strong the evidence for the link is, Reason explains it.",
+      "properties": {
+        "cause": {
+          "description": "Cause is the ID of the finding that likely explains this one.",
+          "type": "string"
+        },
+        "confidence": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Confidence"
+            }
+          ],
+          "description": "Confidence is the weakest of the cause finding's confidence, the edge's confidence (dependency links) and what the timing supports."
+        },
+        "edge": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Edge"
+            }
+          ],
+          "description": "Edge is the dependency edge the link follows (dependency links only)."
+        },
+        "kind": {
+          "type": "string"
+        },
+        "lag_seconds": {
+          "description": "LagSeconds is how long after the cause's first timestamped evidence this finding's began; negative within the clock-skew tolerance. Omitted when either side has no timestamped (log, event) evidence.",
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cause",
+        "kind",
+        "confidence",
+        "reason"
       ],
       "type": "object"
     },

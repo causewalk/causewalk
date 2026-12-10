@@ -80,7 +80,7 @@ func TestDiagnoseText(t *testing.T) {
 		"$ redis-check-aof appendonlydir/appendonly.aof.manifest",
 		"Explained by other findings",
 		"kfks-backend-1 · Connections to a dependency refused ← Redis AOF corruption on kfks-redis-1",
-		"why: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier",
+		"why (high): kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier",
 		"kfks-redis-1 · Container restart loop ← Redis AOF corruption on kfks-redis-1",
 		"1 root-cause candidate, 4 related findings, 0 unexplained findings across 4 services.",
 		"Findings are candidates",

@@ -238,6 +238,15 @@ func redactDerived(r *model.Report) {
 		for j := range f.LinkReasons {
 			f.LinkReasons[j] = security.String(f.LinkReasons[j])
 		}
+		for j := range f.Links {
+			l := &f.Links[j]
+			l.Reason = security.String(l.Reason)
+			if l.Edge != nil {
+				e := *l.Edge // do not alias the report's edges
+				e.Evidence = security.String(e.Evidence)
+				l.Edge = &e
+			}
+		}
 		for _, steps := range [][]model.Step{f.Recommendation, f.Verification} {
 			for j := range steps {
 				steps[j].Text = security.String(steps[j].Text)

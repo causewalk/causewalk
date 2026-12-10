@@ -2,7 +2,7 @@
 
 [1m[31mCRITICAL[0m · [1mRedis AOF corruption[0m   [2m(confidence high)[0m
   Service:   kfks-redis-1 (redis) · compose kfks · target local
-  Impact:    kfks-redis-1[2m → [0mkfks-backend-1[2m → [0mkfks-nginx-1
+  Impact:    kfks-redis-1[2m → [0mkfks-backend-1[2m → [0mkfks-nginx-1[2m (weakest link medium)[0m
   Evidence:
     [2m[logs 6m ago][0m 1:M 09 Dec 2026 09:54:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>
     [2m[state][0m container status restarting
@@ -19,14 +19,14 @@
 
 [1mExplained by other findings[0m
   [31mERROR[0m    [1mkfks-backend-1[0m · Connections to a dependency refused [2m←[0m Redis AOF corruption on kfks-redis-1
-           [2mwhy: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier; Redis AOF corruption explains it[0m
+           [2mwhy (high): kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier; Redis AOF corruption likely explains it[0m
   [31mERROR[0m    [1mkfks-redis-1[0m · Container restart loop [2m←[0m Redis AOF corruption on kfks-redis-1
-           [2mwhy: same service kfks-redis-1: Redis AOF corruption explains Container restart loop[0m
+           [2mwhy (high): same service kfks-redis-1: Redis AOF corruption likely explains Container restart loop[0m
   [31mERROR[0m    [1mkfks-backend-1[0m · Container health check failing [2m←[0m Redis AOF corruption on kfks-redis-1
-           [2mwhy: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)); Redis AOF corruption explains it[0m
+           [2mwhy (medium): kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)); Redis AOF corruption likely explains it (link confidence medium: no log or event timestamps confirm the order)[0m
   [31mERROR[0m    [1mkfks-nginx-1[0m · nginx cannot reach its upstream [2m←[0m Connections to a dependency refused on kfks-backend-1, Container health check failing on kfks-backend-1
-           [2mwhy: kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)), and kfks-backend-1 showed problems 1m earlier; Connections to a dependency refused explains it[0m
-           [2mwhy: kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)); Container health check failing explains it[0m
+           [2mwhy (medium): kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)), and kfks-backend-1 showed problems 1m earlier; Connections to a dependency refused likely explains it (link confidence medium: the cause finding has medium confidence)[0m
+           [2mwhy (medium): kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)); Container health check failing likely explains it (link confidence medium: no log or event timestamps confirm the order)[0m
 
 1 root-cause candidate, 4 related findings, 0 unexplained findings across 4 services.
 [2mFindings are candidates based on the evidence shown; verify before acting.[0m

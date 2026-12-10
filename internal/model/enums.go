@@ -217,3 +217,29 @@ func (r *Role) UnmarshalText(b []byte) error {
 	*r = v
 	return err
 }
+
+// LinkKind is why correlation linked a finding to a finding that likely explains it.
+type LinkKind string
+
+// Link kinds.
+const (
+	// LinkSameService: a role=cause finding on the same service.
+	LinkSameService LinkKind = "same_service"
+	// LinkDependency: a failing dependency, along a dependency edge.
+	LinkDependency LinkKind = "dependency"
+	// LinkHost: a host-level problem on the same target that began just before.
+	LinkHost LinkKind = "host"
+)
+
+// LinkKinds lists all link kinds.
+var LinkKinds = []LinkKind{LinkSameService, LinkDependency, LinkHost}
+
+// ParseLinkKind parses a link kind.
+func ParseLinkKind(s string) (LinkKind, error) { return parseEnum("link kind", s, LinkKinds) }
+
+// UnmarshalText implements encoding.TextUnmarshaler with validation.
+func (k *LinkKind) UnmarshalText(b []byte) error {
+	v, err := ParseLinkKind(string(b))
+	*k = v
+	return err
+}

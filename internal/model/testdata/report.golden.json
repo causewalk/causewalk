@@ -138,7 +138,23 @@
         "f_640c606b2c73"
       ],
       "link_reasons": [
-        "backend depends on redis (compose_depends_on, high) and its errors began 4s after redis restarts"
+        "kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis), and kfks-redis-1 showed problems 4s earlier; Redis AOF corruption likely explains it"
+      ],
+      "links": [
+        {
+          "cause": "f_640c606b2c73",
+          "kind": "dependency",
+          "confidence": "high",
+          "edge": {
+            "from": "prod-app/container/kfks-backend-1",
+            "to": "prod-app/container/kfks-redis-1",
+            "source": "compose_depends_on",
+            "confidence": "high",
+            "evidence": "backend depends_on redis"
+          },
+          "lag_seconds": 4,
+          "reason": "kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis), and kfks-redis-1 showed problems 4s earlier; Redis AOF corruption likely explains it"
+        }
       ]
     }
   ],

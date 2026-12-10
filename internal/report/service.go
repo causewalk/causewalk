@@ -189,10 +189,8 @@ func ServiceText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOpt
 				p.line("")
 			}
 			findingBlock(p, f, svcs, r.Findings, dopt, f.RootCause)
-			if len(f.CausedBy) > 0 {
-				for _, reason := range f.LinkReasons {
-					p.line("  %s", st.dim("why: "+reason))
-				}
+			for _, why := range whyLines(f) {
+				p.line("  %s", st.dim(why))
 			}
 		}
 	}

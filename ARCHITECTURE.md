@@ -374,15 +374,33 @@ Evidence = the matching log lines/state fields, capped at N per finding (default
 
 ### 7.2 Correlation
 
-Input: raw findings, edges, evidence timestamps. Implemented in `diagnostics.Correlate` (v0.1); the v0.2 items are marked.
+Input: raw findings, edges, evidence timestamps. Implemented in `diagnostics.Correlate` (v0.1 basic, M2.6 full).
 
-1. **Same service.** A finding with role `symptom`/`either` is caused by the `role: cause` findings on the same service (Redis restart loop ← Redis AOF corruption).
-2. **Along edges.** For a finding on *A* (severity ≥ warning, role ≠ cause) and each dependency *B* (edge confidence ≥ medium): link to *B*'s top-level findings (severity ≥ error, not themselves explained by a same-service cause) unless *B*'s first evidence is later than *A*'s first evidence + 60 s. Only log and event evidence carries "when it started"; other evidence (state, graph) is stamped with the collection time and is ignored for ordering, so it never blocks a link.
-3. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked across services, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what StackDoctor sees).
-4. **Rank** root causes by severity, confidence, then impact size (services reached through `impacts`). *v0.2:* edge confidence along the chain.
-5. **Impact chain** = breadth-first over `impacts`: `redis → backend → nginx`.
+A finding's **span** comes from its log and event evidence: its first and last timestamps. Other evidence (state, metrics, graph) is stamped with the collection time. That evidence says nothing about *when* a problem started; it says the problem is *still there* (the span is "current").
 
-Correlation never deletes findings; it annotates them. All annotations are explainable in the report ("linked because backend depends on redis via REDIS_HOST (medium) and backend errors began 4 s after redis restarts").
+Every link passes the **time window**:
+- **(a) Order.** The cause's first evidence is not later than the effect's first evidence + 60 s (clock skew, log buffering).
+- **(b) Recovery.** A cause seen only in logs/events whose last evidence is more than 10 min older than the effect's first had recovered, so it is not linked. A cause with current (state) evidence is never treated as recovered.
+
+When a side has no timestamps, the window cannot reject the link, but it caps the link at medium.
+
+1. **Same service.** A finding with role `symptom`/`either` is caused by the `role: cause` findings on the same service (Redis restart loop ← Redis AOF corruption). Link confidence = the cause finding's confidence.
+2. **Along edges.** For a finding on *A* (severity ≥ warning, role ≠ cause) and each dependency *B*: link to *B*'s top-level findings (severity ≥ error, not themselves explained by a same-service cause).
+   - Only edges of confidence ≥ medium count. When several edges join A → B, the most confident one is used.
+   - Link confidence = min(cause finding, edge, timing). Timing is high when both sides are timestamped and at most 10 min apart, and medium otherwise.
+3. **Host.** A finding on target *T* (not on the host itself, role ≠ cause) that steps 1–2 left unexplained is linked to *T*'s top-level host findings (severity ≥ error, role ≠ symptom).
+   - Both sides must be timestamped, and the finding must begin within 10 min after the host problem. Time is the only evidence for this link, so a host problem known only from metrics (disk full) is never linked.
+   - Link confidence: high within 60 s, else medium.
+   - Host links come last, so a dependency remains the explanation when there is one.
+4. **Root causes** = findings nothing explains and whose role is not `symptom`. A `role: cause` finding is never linked to another service or the host, so it stays a root cause even when its own dependencies fail. A symptom with no visible cause is *not* a root cause: it is reported as "no visible cause" (the cause may be outside what StackDoctor sees).
+5. **Chain confidence.** Each service an impact chain reaches gets the confidence of the strongest chain of links that reaches it, where a chain is as strong as its weakest link (`diagnostics.ImpactReach`). `diagnose` prints the weakest one next to the impact chain.
+6. **Rank** root causes by severity, then confidence, then impact. Impact is the sum over reached services of their chain confidence (low 1, medium 2, high 3), so a chain of strong links outranks an equally long chain of weak ones.
+7. **Impact chain** = breadth-first over `impacts`: `redis → backend → nginx`.
+
+Correlation never deletes findings; it annotates them.
+- Each link is a structured `model.Link`: `cause`, `kind` (`same_service` | `dependency` | `host`), `confidence`, `edge`, `lag_seconds` and `reason`.
+- The reason is plain language and names the factor that limited the confidence, e.g. "backend depends on redis (env_var, medium confidence: REDIS_HOST=redis), and redis showed problems 4s earlier; Redis restart loop likely explains it (link confidence medium: the dependency edge is medium confidence)".
+- `link_reasons` keeps the reason texts for older consumers.
 
 ### 7.3 Recommendation engine
 

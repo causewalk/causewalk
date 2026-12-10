@@ -61,7 +61,14 @@ Findings:
 - `id` is deterministic (`f_` + hash of rule and services), so the same problem keeps its ID across runs.
 - `role` is `cause`, `symptom` or `either`.
 - `root_cause` is set by correlation.
-- `caused_by` and `impacts` are lists of finding IDs. `link_reasons` explains each `caused_by` link.
+- `caused_by` and `impacts` are lists of finding IDs.
+- `links` describes each `caused_by` link, strongest first:
+  - `cause` is the ID of the finding that likely explains this one.
+  - `kind` is `same_service` (a `role: cause` finding on the same service), `dependency` (a failing dependency, along `edge`) or `host` (a problem on the target's host that began at most 10 minutes earlier; only for findings nothing else explains).
+  - `confidence` is the weakest of three things: the cause finding's confidence, the edge's confidence, and what the timing supports. Timing supports `high` when both sides have log/event times less than 10 minutes apart, and `medium` when they are further apart or have no timestamps.
+  - `lag_seconds` is how long after the cause this finding began. It can be negative by up to 60 s (clock skew), and is left out when either side has no timestamps.
+  - `reason` explains the link in plain language and names the factor that limited its confidence.
+- `link_reasons` repeats the `links[].reason` texts in the same order (kept for compatibility).
 - `evidence[].source` is `logs`, `state`, `events`, `graph` or `metrics` (host measurements). Only `logs` and `events` times say when something happened; other evidence is stamped with the collection time.
 - `recommendation` and `verification` are steps with optional `command`s. StackDoctor never runs them.
 

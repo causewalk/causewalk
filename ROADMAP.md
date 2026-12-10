@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **16 / 31 milestones**
+Progress: **17 / 31 milestones**
 
 ---
 
@@ -98,7 +98,15 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
   *Done 2026-12-10:* `snapshot create|list|show|delete` (redacted diagnose report without logs/events/journal, gzip JSON under the data dir, 0600), `container.config` observation (image + image ID, cmd, env, memory/CPU/pids limits, JVM heap, mounts, healthcheck) collected only for snapshots; pure `snapshot.Compare`; `diff A [B]` (one snapshot = compare with a live scan) in text, JSON and Markdown, `--exit-code`; findings and edges new/resolved; redaction corpus covers snapshot files and diff output. Real-host run found two bugs, fixed: the live rescan reconnected as the local user (snapshots now store target connection specs), and an unreachable side listed every service as removed (now `unscanned`, not compared). Re-verified over SSH on the real host: 41 services snapshotted (~30 KiB), immediate `diff` reports no changes.
 - [x] **M2.5 Linux host diagnostics** — CPU, memory pressure, disk/inode full, failed systemd units, journal errors, listening ports.
   *Done 2026-12-09:* linux provider over local exec and SSH (11 allowlisted read-only commands), `host.facts`/`host.journal` observations, host section in `scan`, detectors `linux.disk-full`, `inode-exhaustion`, `memory-pressure`, `cpu-saturation`, `unit-failed`, `kernel-oom-kill`, `filesystem-error` with scenarios; gaps for missing systemd/ss/PSI and partial journal access. Verified over SSH on a real Ubuntu 24.04 Docker host: pseudo filesystems filtered, no false positives, 40 containers + host within the 10 s target timeout.
-- [ ] **M2.6 Full correlation** — time-window linking, confidence propagation, explainable link reasons.
+- [x] **M2.6 Full correlation** — time-window linking, confidence propagation, explainable link reasons.
+  *Done 2026-12-10:*
+  - **Structured links.** Each `caused_by` link is now a `links[]` entry: kind `same_service` | `dependency` | `host`, confidence, edge, `lag_seconds`, and a reason that names the factor limiting its confidence.
+  - **Time window.** A cause may not start more than 60 s after its effect. A cause seen only in logs that had stopped more than 10 min before the effect began counts as recovered and is not linked. Missing timestamps cap a link at medium.
+  - **Confidence propagation.** Link confidence = min(cause finding, edge, timing). Chain confidence is the weakest link on the strongest path. Root causes are ranked by confidence-weighted impact, and `diagnose` shows the weakest link next to the impact chain.
+  - **Host links.** A host problem with timestamps (kernel or filesystem errors, OOM kills) explains otherwise-unexplained findings on the same target that began within 10 min after it.
+  - **Edges.** The strongest edge per service pair is used.
+  - **Tests.** Scenarios `correlation/host-filesystem-error` and `correlation/dependency-recovered` were added.
+  - **Real-host check.** On the SSH host (41 services) the output was correct: a same-service link (high), two root causes, no false links. That host had no failing dependency chain and no host-level errors, so dependency and host links are verified by the scenarios only.
 - [ ] **M2.7 Docker context import** — `target import docker-contexts`, `--context`.
 
 **Exit criteria:** a 3-target workspace scanned with `--env test` in parallel; TUI navigates it; `diff before after` shows the PRD §9 story-3 changes.

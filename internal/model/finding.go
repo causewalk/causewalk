@@ -38,8 +38,30 @@ type Finding struct {
 	CausedBy []string `json:"caused_by,omitempty"`
 	// Impacts lists IDs of findings this one likely explains.
 	Impacts []string `json:"impacts,omitempty"`
-	// LinkReasons explains each correlation link in plain language.
+	// LinkReasons explains each correlation link in plain language, in the order
+	// of Links (the same text as links[].reason).
 	LinkReasons []string `json:"link_reasons,omitempty"`
+	// Links are the correlation links to the findings in CausedBy, strongest first.
+	Links []Link `json:"links,omitempty"`
+}
+
+// Link is one correlation link from a finding to a finding that likely explains
+// it. Like findings, links are candidates: Confidence says how strong the
+// evidence for the link is, Reason explains it.
+type Link struct {
+	// Cause is the ID of the finding that likely explains this one.
+	Cause string   `json:"cause"`
+	Kind  LinkKind `json:"kind"`
+	// Confidence is the weakest of the cause finding's confidence, the edge's
+	// confidence (dependency links) and what the timing supports.
+	Confidence Confidence `json:"confidence"`
+	// Edge is the dependency edge the link follows (dependency links only).
+	Edge *Edge `json:"edge,omitempty"`
+	// LagSeconds is how long after the cause's first timestamped evidence this
+	// finding's began; negative within the clock-skew tolerance. Omitted when
+	// either side has no timestamped (log, event) evidence.
+	LagSeconds *int   `json:"lag_seconds,omitempty"`
+	Reason     string `json:"reason"`
 }
 
 // FindingID returns a deterministic ID for a rule firing on a set of services.

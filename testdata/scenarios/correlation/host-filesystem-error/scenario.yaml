@@ -1,0 +1,38 @@
+description: >
+  The disk under a natively installed PostgreSQL fails and ext4 remounts
+  read-only. Seconds later the postgresql unit fails and the containerised API
+  starts logging refused connections. Nothing in the graph connects them, but
+  both began within seconds after the host problem on the same machine, so the
+  host problem is the root cause (host links). A blog worker whose connection
+  errors began 16 minutes before the disk error is not linked to it.
+  The host is named after the target ("scenario"), as the linux provider does,
+  so the containers run on it.
+source: Kernel log formats of fs/ext4/super.c (Linux 6.x); systemd and Node.js error formats. Device names generic.
+collected_at: 2026-12-09T09:00:00Z
+hosts:
+  - name: scenario
+    facts:
+      failed_units:
+        - { name: postgresql.service, load: loaded, active: failed, sub: failed, description: PostgreSQL RDBMS }
+    journal:
+      - { at: -9m, identifier: kernel, message: "EXT4-fs error (device sdb1): ext4_journal_check_start:83: comm postgres: Detected aborted journal" }
+      - { at: -9m, identifier: kernel, message: "EXT4-fs (sdb1): Remounting filesystem read-only" }
+      - { at: -8m55s, unit: postgresql.service, identifier: postgres, message: "PANIC:  could not write to file \"pg_wal/xlogtemp.1234\": Read-only file system" }
+      - { at: -8m55s, unit: postgresql.service, identifier: systemd, message: "postgresql.service: Main process exited, code=killed, status=6/ABRT" }
+services:
+  - name: shop-api-1
+    type: node
+    project: shop
+    compose_service: api
+    state: { status: running, running: true }
+    logs:
+      - { at: -8m40s, stream: stderr, text: "Error: connect ECONNREFUSED 172.17.0.1:5432" }
+  - name: blog-worker-1
+    type: node
+    project: blog
+    compose_service: worker
+    state: { status: running, running: true }
+    logs:
+      - { at: -25m, stream: stderr, text: "Error: connect ECONNREFUSED 172.20.0.5:6379" }
+root_causes:
+  - { rule: linux.filesystem-error, service: scenario, impacts: [postgresql.service, shop-api-1] }

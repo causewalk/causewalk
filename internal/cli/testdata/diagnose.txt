@@ -2,7 +2,7 @@ Likely root cause
 
 CRITICAL · Redis AOF corruption   (confidence high)
   Service:   kfks-redis-1 (redis) · compose kfks · target local
-  Impact:    kfks-redis-1 → kfks-backend-1 → kfks-nginx-1
+  Impact:    kfks-redis-1 → kfks-backend-1 → kfks-nginx-1 (weakest link medium)
   Evidence:
     [logs 6m ago] 1:M 09 Dec 2026 09:54:00.130 # Bad file format reading the append only file appendonly.aof.1.incr.aof: make a backup of your AOF file, then use ./redis-check-aof --fix <filename.manifest>
     [state] container status restarting
@@ -19,14 +19,14 @@ CRITICAL · Redis AOF corruption   (confidence high)
 
 Explained by other findings
   ERROR    kfks-backend-1 · Connections to a dependency refused ← Redis AOF corruption on kfks-redis-1
-           why: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier; Redis AOF corruption explains it
+           why (high): kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)), and kfks-redis-1 showed problems 1m earlier; Redis AOF corruption likely explains it
   ERROR    kfks-redis-1 · Container restart loop ← Redis AOF corruption on kfks-redis-1
-           why: same service kfks-redis-1: Redis AOF corruption explains Container restart loop
+           why (high): same service kfks-redis-1: Redis AOF corruption likely explains Container restart loop
   ERROR    kfks-backend-1 · Container health check failing ← Redis AOF corruption on kfks-redis-1
-           why: kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)); Redis AOF corruption explains it
+           why (medium): kfks-backend-1 depends on kfks-redis-1 (compose_depends_on, high confidence: backend depends_on redis (service_started)); Redis AOF corruption likely explains it (link confidence medium: no log or event timestamps confirm the order)
   ERROR    kfks-nginx-1 · nginx cannot reach its upstream ← Connections to a dependency refused on kfks-backend-1, Container health check failing on kfks-backend-1
-           why: kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)), and kfks-backend-1 showed problems 1m earlier; Connections to a dependency refused explains it
-           why: kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)); Container health check failing explains it
+           why (medium): kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)), and kfks-backend-1 showed problems 1m earlier; Connections to a dependency refused likely explains it (link confidence medium: the cause finding has medium confidence)
+           why (medium): kfks-nginx-1 depends on kfks-backend-1 (compose_depends_on, high confidence: nginx depends_on backend (service_started)); Container health check failing likely explains it (link confidence medium: no log or event timestamps confirm the order)
 
 1 root-cause candidate, 4 related findings, 0 unexplained findings across 4 services.
 Findings are candidates based on the evidence shown; verify before acting.

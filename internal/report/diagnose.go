@@ -95,8 +95,8 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 			}
 			pad := strings.Repeat(" ", max(0, 8-len(f.Severity)))
 			p.line("  %s%s %s · %s %s %s", st.severity(f.Severity), pad, st.bold(svcName(f.Services[0], svcs)), f.Title, st.dim("←"), strings.Join(causes, ", "))
-			for _, reason := range f.LinkReasons {
-				p.line("           %s", st.dim("why: "+reason))
+			for _, why := range whyLines(f) {
+				p.line("           %s", st.dim(why))
 			}
 		}
 	}
@@ -135,12 +135,20 @@ func findingBlock(p *printer, f model.Finding, svcs map[model.ServiceID]model.Se
 		p.line("  Service:   %s", svcLabel(id, svcs))
 	}
 	if root {
-		if chain := diagnostics.ImpactChain(f, all); len(chain) > 1 {
-			names := make([]string, len(chain))
-			for i, id := range chain {
-				names[i] = svcName(id, svcs)
+		if reach := diagnostics.ImpactReach(f, all); len(reach) > 1 {
+			names := make([]string, len(reach))
+			weakest := model.ConfidenceHigh
+			for i, x := range reach {
+				names[i] = svcName(x.Service, svcs)
+				if x.Confidence.Rank() < weakest.Rank() {
+					weakest = x.Confidence
+				}
 			}
-			p.line("  Impact:    %s", strings.Join(names, st.dim(" → ")))
+			line := strings.Join(names, st.dim(" → "))
+			if weakest != model.ConfidenceHigh {
+				line += st.dim(" (weakest link " + string(weakest) + ")")
+			}
+			p.line("  Impact:    %s", line)
 		}
 	}
 	p.line("  Evidence:")
@@ -236,4 +244,20 @@ func clip(s string) string {
 		return string(r[:maxEvidenceText-1]) + "…"
 	}
 	return s
+}
+
+// whyLines explains a finding's correlation links, strongest first. Reports
+// without structured links (older snapshots) fall back to the plain reasons.
+func whyLines(f model.Finding) []string {
+	var out []string
+	if len(f.Links) == 0 {
+		for _, r := range f.LinkReasons {
+			out = append(out, "why: "+r)
+		}
+		return out
+	}
+	for _, l := range f.Links {
+		out = append(out, fmt.Sprintf("why (%s): %s", l.Confidence, l.Reason))
+	}
+	return out
 }
