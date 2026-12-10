@@ -116,6 +116,7 @@ Goal: interactive exploration, multi-host workspaces and change awareness.
   - **Real-host check.** On a Mac with Docker Desktop, the import saved `desktop-linux` (unix) and an `ssh://` context. `diagnose --context` and `-t` on the ssh context scanned the remote host (41 services) under the context's name.
 
 **Exit criteria:** a 3-target workspace scanned with `--env test` in parallel; TUI navigates it; `diff before after` shows the PRD §9 story-3 changes.
+*Met 2026-12-10.* Real run on a workspace with three targets: an SSH host, the same host through an ssh Docker context, and Docker Desktop on macOS. `snapshot create --env test` scanned all three (87 services). The TUI opened the environment. `diff before after` showed `jvm.max_heap 2 GiB → 1 GiB (halved)` and `env.REDIS_TIMEOUT 5000 → 1000` on the redeployed container and nothing else. Tests: `TestV02ExitCriteria` (cli: `diagnose`/`tui`/`snapshot create --env test` on 3 targets, `diff before after` shows heap halved and Redis timeout 5000 → 1000 per target), `tui.TestNavigateWorkspaceEnvironment` (cursor reaches every target, failed target marked), `TestScanBoundedConcurrency` (parallel). Multi-target diffs now name services as `name (target)` in the findings and dependency sections.
 
 ---
 

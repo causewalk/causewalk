@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -367,4 +368,40 @@ func TestNoServicesShowsWhy(t *testing.T) {
 	h := newHarness(t, r, nil)
 	h.press("down", "enter", "l") // nothing to select: must not open empty screens
 	wantContains(t, h.screen(), "prod  ✗ connect failed", "ssh: handshake failed", "↑↓ move")
+}
+
+// v0.2 exit criterion: the TUI navigates a multi-target environment, one
+// heading per target, with the cursor reaching every target's services.
+func TestNavigateWorkspaceEnvironment(t *testing.T) {
+	t.Parallel()
+	r := model.NewReport("test", testNow)
+	r.Workspace, r.Environment = "shop", "test"
+	r.Targets = []string{"app", "api", "db"}
+	for _, tg := range r.Targets {
+		for _, n := range []string{"shop-backend-1", "shop-redis-1"} {
+			id, err := model.NewServiceID(tg, model.KindContainer, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Services = append(r.Services, model.Service{ID: id, Target: tg, Name: n, Kind: model.KindContainer,
+				Type: "redis", TypeSource: model.TypeFromImage, Project: "shop"})
+		}
+	}
+	r.Errors = []model.TargetError{{Target: "db", Stage: "connect", Message: "dial tcp 192.0.2.9:22: i/o timeout"}}
+	r.Services = r.Services[:4] // db could not be scanned
+	h := newHarness(t, r, nil)
+	wantContains(t, h.screen(), "env test", "1/3 targets failed", "4 services", "app", "api", "db  ✗ connect failed")
+
+	var visited []string
+	for range 6 {
+		visited = append(visited, string(h.m.selected()))
+		h.press("down")
+	}
+	visited = slices.Compact(visited)
+	want := []string{"app/container/shop-backend-1", "app/container/shop-redis-1", "api/container/shop-backend-1", "api/container/shop-redis-1"}
+	if !slices.Equal(visited, want) {
+		t.Errorf("cursor visited %v, want %v", visited, want)
+	}
+	h.press("enter")
+	wantContains(t, h.screen(), "StackDoctor · service", "shop-redis-1", "target api")
 }

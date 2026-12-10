@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,6 +70,7 @@ func diffCounts(d model.Diff) string {
 
 // DiffText writes a diff for the terminal.
 func DiffText(w io.Writer, d model.Diff, st Style) error {
+	name, names := diffNamer(d)
 	p := &printer{w: w}
 	p.line("%s", st.bold("Changes from "+diffSide(d.From)+" to "+diffSide(d.To)))
 	p.line("")
@@ -138,10 +140,10 @@ func DiffText(w io.Writer, d model.Diff, st Style) error {
 		p.line("")
 		p.line("%s", st.bold("Findings"))
 		for _, f := range d.FindingsNew {
-			p.line("  %s %s %s · %s", st.red("new"), st.severity(f.Severity), f.Title, serviceNames(f.Services))
+			p.line("  %s %s %s · %s", st.red("new"), st.severity(f.Severity), f.Title, names(f.Services))
 		}
 		for _, f := range d.FindingsResolved {
-			p.line("  %s %s %s · %s", st.green("gone"), st.severity(f.Severity), f.Title, serviceNames(f.Services))
+			p.line("  %s %s %s · %s", st.green("gone"), st.severity(f.Severity), f.Title, names(f.Services))
 		}
 	}
 	if len(d.EdgesAdded)+len(d.EdgesRemoved) > 0 {
@@ -149,10 +151,10 @@ func DiffText(w io.Writer, d model.Diff, st Style) error {
 		p.line("")
 		p.line("%s", st.bold("Dependencies"))
 		for _, e := range d.EdgesAdded {
-			p.line("  %s %s → %s  %s", st.green("+"), shortName(e.From), shortName(e.To), st.dim(string(e.Source)))
+			p.line("  %s %s → %s  %s", st.green("+"), name(e.From), name(e.To), st.dim(string(e.Source)))
 		}
 		for _, e := range d.EdgesRemoved {
-			p.line("  %s %s → %s  %s", st.red("-"), shortName(e.From), shortName(e.To), st.dim(string(e.Source)))
+			p.line("  %s %s → %s  %s", st.red("-"), name(e.From), name(e.To), st.dim(string(e.Source)))
 		}
 	}
 	p.line("")
@@ -172,6 +174,7 @@ func DiffText(w io.Writer, d model.Diff, st Style) error {
 
 // DiffMarkdown writes a diff as Markdown, e.g. for a pull request or ticket.
 func DiffMarkdown(w io.Writer, d model.Diff) error {
+	name, names := diffNamer(d)
 	p := &printer{w: w}
 	esc := func(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
 	code := func(s string) string {
@@ -239,10 +242,10 @@ func DiffMarkdown(w io.Writer, d model.Diff) error {
 		p.line("### Findings")
 		p.line("")
 		for _, f := range d.FindingsNew {
-			p.line("- new: **%s** %s (%s)", f.Severity, esc(f.Title), esc(serviceNames(f.Services)))
+			p.line("- new: **%s** %s (%s)", f.Severity, esc(f.Title), esc(names(f.Services)))
 		}
 		for _, f := range d.FindingsResolved {
-			p.line("- resolved: %s %s (%s)", f.Severity, esc(f.Title), esc(serviceNames(f.Services)))
+			p.line("- resolved: %s %s (%s)", f.Severity, esc(f.Title), esc(names(f.Services)))
 		}
 	}
 	if len(d.EdgesAdded)+len(d.EdgesRemoved) > 0 {
@@ -250,10 +253,10 @@ func DiffMarkdown(w io.Writer, d model.Diff) error {
 		p.line("### Dependencies")
 		p.line("")
 		for _, e := range d.EdgesAdded {
-			p.line("- added: %s → %s (%s)", esc(shortName(e.From)), esc(shortName(e.To)), e.Source)
+			p.line("- added: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), e.Source)
 		}
 		for _, e := range d.EdgesRemoved {
-			p.line("- removed: %s → %s (%s)", esc(shortName(e.From)), esc(shortName(e.To)), e.Source)
+			p.line("- removed: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), e.Source)
 		}
 	}
 	for _, n := range d.Notes {
@@ -272,12 +275,31 @@ func shortName(id model.ServiceID) string {
 	return s
 }
 
-func serviceNames(ids []model.ServiceID) string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = shortName(id)
+// diffNamer names services in findings and edges: the bare name, or
+// "name (target)" when the diff spans several targets, where the bare name
+// would be ambiguous.
+func diffNamer(d model.Diff) (func(model.ServiceID) string, func([]model.ServiceID) string) {
+	targets := map[string]bool{}
+	for _, t := range append(slices.Clone(d.From.Targets), d.To.Targets...) {
+		targets[t] = true
 	}
-	return strings.Join(out, ", ")
+	one := func(id model.ServiceID) string {
+		if len(targets) < 2 {
+			return shortName(id)
+		}
+		if t, _, n, err := id.Parts(); err == nil {
+			return n + " (" + t + ")"
+		}
+		return string(id)
+	}
+	many := func(ids []model.ServiceID) string {
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = one(id)
+		}
+		return strings.Join(out, ", ")
+	}
+	return one, many
 }
 
 // SnapshotRow is one line of `snapshot list`.
