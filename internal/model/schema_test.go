@@ -36,6 +36,7 @@ var payloads = map[string]reflect.Type{
 	ObsContainerConnections: reflect.TypeOf(ContainerConnections{}),
 	ObsContainerConfig:      reflect.TypeOf(ContainerConfig{}),
 	ObsPostgresStatus:       reflect.TypeOf(PostgresStatus{}),
+	ObsRedisStatus:          reflect.TypeOf(RedisStatus{}),
 }
 
 // enums lists the closed value sets of string types.

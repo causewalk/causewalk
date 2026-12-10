@@ -16,6 +16,7 @@ import (
 	"github.com/causewalk/causewalk/internal/connection"
 	"github.com/causewalk/causewalk/internal/discovery"
 	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/security"
 )
 
 // fakeServer speaks enough of the PostgreSQL protocol for pgx: startup with
@@ -386,6 +387,9 @@ func TestEnrichGaps(t *testing.T) {
 			for i, g := range gaps {
 				if g.Provider != Name || g.Target != "srv" || !strings.Contains(g.Reason, tt.want[i]) {
 					t.Errorf("gap %d: %+v\nwant reason containing %q", i, g, tt.want[i])
+				}
+				if r := security.String(g.Reason); r != g.Reason {
+					t.Errorf("redaction garbles the gap text:\n%s\n%s", g.Reason, r)
 				}
 				if strings.Contains(g.Reason, "wrong") || strings.Contains(g.Reason, "right") {
 					t.Errorf("gap leaks a password: %s", g.Reason)

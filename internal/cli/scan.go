@@ -17,6 +17,7 @@ import (
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
+	"github.com/causewalk/causewalk/internal/providers/redis"
 	"github.com/causewalk/causewalk/internal/report"
 	"github.com/causewalk/causewalk/internal/tui"
 	"github.com/causewalk/causewalk/internal/version"
@@ -52,7 +53,7 @@ type deps struct {
 	interactive func() bool
 	runTUI      func(context.Context, tui.Options) error
 	// secrets is the OS keyring for database passwords; nil in tests, which
-	// also leaves the postgres provider out.
+	// also leaves the postgres and redis providers out.
 	secrets connection.Secrets
 }
 
@@ -204,7 +205,7 @@ func (d deps) providers() ([]discovery.Provider, func(), error) {
 		ps = append(ps, d.hostProviders()...)
 	}
 	if d.secrets != nil {
-		ps = append(ps, postgres.New(d.secrets, d.now))
+		ps = append(ps, postgres.New(d.secrets, d.now), redis.New(d.secrets, d.now))
 	}
 	return ps, func() { dp.Close() }, nil
 }

@@ -1,0 +1,27 @@
+description: "RDB background saves fail (disk full under /data); 18342 changes are not saved, last good save 3h ago."
+source: "INFO persistence of Redis 7.2.5 after filling the data volume with dd; the log shows Write error saving DB on disk (No space left on device)."
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: store-redis
+    type: redis
+    redis:
+      address: 172.18.0.4:6379
+      version: 7.2.5
+      uptime_seconds: 604800
+      loading: false
+      connected_clients: 12
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 104857600
+      max_memory: 0
+      evicted_keys: 0
+      rdb_last_bgsave_status: err
+      rdb_changes_since_last_save: 18342
+      rdb_last_save_age_seconds: 10800
+      aof_enabled: false
+      aof_last_write_status: ok
+      aof_last_bgrewrite_status: ok
+      auth_denied: 0
+      auth_failures: []
+expect:
+  - { service: store-redis, severity: error, confidence: high }

@@ -1,0 +1,11 @@
+description: A Spring Boot backend (Lettuce) fails every Redis call with WRONGPASS after the Redis password changed.
+source: Lettuce 6 RedisCommandExecutionException message format.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    logs:
+      - { at: -1m, stream: stderr, text: "2026-12-10T08:59:00.120Z ERROR 1 --- [nio-8080-exec-2] o.a.c.c.C.[.[.[/].[dispatcherServlet] : Servlet.service() threw exception: org.springframework.data.redis.RedisSystemException: Error in execution" }
+      - { at: -1m, stream: stderr, text: "Caused by: io.lettuce.core.RedisCommandExecutionException: WRONGPASS invalid username-password pair or user is disabled." }
+expect:
+  - { service: backend, severity: error, confidence: high }

@@ -1,0 +1,10 @@
+description: A Node.js worker without a Redis password gets NOAUTH from a Redis that requires one.
+source: ioredis ReplyError format.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: worker
+    type: node
+    logs:
+      - { at: -20s, stream: stderr, text: "[ioredis] Unhandled error event: ReplyError: NOAUTH Authentication required." }
+expect:
+  - { service: worker, severity: error, confidence: high }

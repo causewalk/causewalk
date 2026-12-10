@@ -1,0 +1,33 @@
+id: app.redis-auth-failed
+version: 1
+name: Redis rejects the service's login
+description: >
+  The service logs Redis authentication errors (WRONGPASS, NOAUTH, invalid
+  password): it is configured with a wrong or missing Redis password, often
+  after the password was changed on one side only. Its requests that need
+  Redis fail until the configuration matches.
+severity: error
+confidence: high
+role: symptom
+tags: [redis, auth, dependency]
+
+match:
+  all:
+    - logs:
+        within: 15m
+        regex:
+          - 'WRONGPASS invalid username-password pair'
+          - 'NOAUTH Authentication required'
+          - 'ERR invalid password'
+          - 'invalid username-password pair or user is disabled'
+          - 'ERR AUTH <password> called without any password configured'
+          - 'Client sent AUTH, but no password is set'
+
+recommendation:
+  - Compare the Redis password this service is configured with (environment, secret, config file) with the one Redis expects (requirepass or the ACL user).
+  - Update the side that is wrong and restart the service the way you normally deploy it; do not remove Redis authentication to make the error go away.
+  - If several services use Redis, check them all; a password change usually affects every client.
+verification:
+  - No new WRONGPASS or NOAUTH errors in this service's logs for 5 minutes.
+references:
+  - https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/

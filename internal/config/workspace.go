@@ -124,6 +124,7 @@ type rawTarget struct {
 	Local     bool                   `yaml:"local"`
 	Providers []string               `yaml:"providers"`
 	Postgres  []model.PostgresAccess `yaml:"postgres"`
+	Redis     []model.RedisAccess    `yaml:"redis"`
 }
 
 // ParseWorkspace parses workspace file content; path is used in errors.
@@ -232,7 +233,7 @@ func parseEntry(n *yaml.Node) (Entry, error) {
 		return e, err
 	}
 	set := 0
-	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres}
+	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres, Redis: rt.Redis}
 	if rt.SSH != "" {
 		set++
 		t.Connection = model.ConnectionSpec{Type: model.ConnSSH, Host: rt.SSH}
@@ -258,8 +259,8 @@ func parseEntry(n *yaml.Node) (Entry, error) {
 		return e, errors.New(`"local" is reserved for this machine`)
 	}
 	for _, p := range t.Providers {
-		if p != "docker" && p != "linux" && p != "postgres" {
-			return e, fmt.Errorf("unknown provider %q (want docker, linux or postgres)", p)
+		if p != "docker" && p != "linux" && p != "postgres" && p != "redis" {
+			return e, fmt.Errorf("unknown provider %q (want docker, linux, postgres or redis)", p)
 		}
 	}
 	if err := t.Validate(); err != nil {

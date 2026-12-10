@@ -2,11 +2,9 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -63,7 +61,7 @@ type target struct {
 
 // Enrich implements discovery.Enricher.
 func (p *Provider) Enrich(ctx context.Context, t model.Target, c connection.Conn, svcs []model.Service, obs []model.Observation, opt discovery.CollectOptions) ([]model.Observation, []model.CapabilityGap, error) {
-	state, network := containerFacts(obs)
+	state, network := discovery.ContainerFacts(obs)
 	var todo []target
 	var unconfigured []string
 	for _, s := range svcs {
@@ -175,65 +173,13 @@ func port(p uint16) uint16 {
 	return p
 }
 
-// candidates lists the addresses PostgreSQL may be reached at from the
-// target, most likely first: the host network, a published port, then the
-// container's IPs (reachable from a Linux Docker host, not from Docker Desktop).
+// candidates lists where PostgreSQL may answer; see discovery.ContainerAddrs.
 func candidates(st model.ContainerState, nw model.ContainerNetwork, containerPort uint16) []string {
-	cp := port(containerPort)
-	var out []string
-	add := func(host string, p uint16) {
-		a := net.JoinHostPort(host, strconv.Itoa(int(p)))
-		if !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	if nw.Mode == "host" {
-		add("127.0.0.1", cp)
-	}
-	for _, m := range st.Ports {
-		if m.ContainerPort != cp || m.HostPort == 0 || (m.Protocol != "" && m.Protocol != "tcp") {
-			continue
-		}
-		switch m.HostIP {
-		case "", "0.0.0.0":
-			add("127.0.0.1", m.HostPort)
-		case "::":
-			add("::1", m.HostPort)
-		default:
-			add(m.HostIP, m.HostPort)
-		}
-	}
-	for _, n := range nw.Networks {
-		if n.IP != "" {
-			add(n.IP, cp)
-		}
-	}
-	return out
+	return discovery.ContainerAddrs(st, nw, port(containerPort))
 }
 
-// containerFacts decodes the docker observations the provider needs.
-func containerFacts(obs []model.Observation) (map[model.ServiceID]model.ContainerState, map[model.ServiceID]model.ContainerNetwork) {
-	state := map[model.ServiceID]model.ContainerState{}
-	network := map[model.ServiceID]model.ContainerNetwork{}
-	for _, o := range obs {
-		switch o.Kind {
-		case model.ObsContainerState:
-			var v model.ContainerState
-			if o.Decode(&v) == nil {
-				state[o.Service] = v
-			}
-		case model.ObsContainerNetwork:
-			var v model.ContainerNetwork
-			if o.Decode(&v) == nil {
-				network[o.Service] = v
-			}
-		}
-	}
-	return state, network
-}
-
-// dialer connects through the target connection (an SSH channel for remote
-// targets), trying each candidate address until one answers.
+// dialer connects through the target connection, trying each candidate
+// address until one answers.
 type dialer struct {
 	conn    connection.Dialer
 	addrs   []string
@@ -242,25 +188,11 @@ type dialer struct {
 	used string
 }
 
-func (d *dialer) DialContext(ctx context.Context, network, _ string) (net.Conn, error) {
-	var errs []error
-	for _, a := range d.addrs {
-		dctx, cancel := context.WithTimeout(ctx, d.timeout)
-		nc, err := d.conn.DialContext(dctx, network, a)
-		cancel()
-		if err == nil {
-			d.used = a
-			return nc, nil
-		}
-		errs = append(errs, fmt.Errorf("%s: %w", a, err))
-		if ctx.Err() != nil {
-			break
-		}
+func (d *dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	nc, a, err := discovery.FirstReachable(ctx, d.conn, "PostgreSQL", d.addrs, d.timeout)
+	if err != nil {
+		return nil, err
 	}
-	return nil, &unreachableError{errors.Join(errs...)}
+	d.used = a
+	return nc, nil
 }
-
-type unreachableError struct{ err error }
-
-func (e *unreachableError) Error() string { return "cannot reach PostgreSQL: " + e.err.Error() }
-func (e *unreachableError) Unwrap() error { return e.err }

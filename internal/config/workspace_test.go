@@ -106,7 +106,7 @@ environments:
     targets:
       - name: db
         ssh: deploy@db
-        providers: [docker, postgres]
+        providers: [docker, postgres, redis]
         postgres:
           - service: shop-db
             user: causewalk
@@ -114,6 +114,9 @@ environments:
             sslmode: require
           - service: "*"
             user: monitor
+        redis:
+          - service: cache
+            password: keyring://prod-redis
 `
 	w, err := ParseWorkspace("causewalk.yaml", []byte(src))
 	if err != nil {
@@ -123,6 +126,9 @@ environments:
 	pg := prod.Entries[0].Target.Postgres
 	if len(pg) != 2 || pg[0].Service != "shop-db" || pg[0].Password != "keyring://prod-pg" || pg[0].SSLMode != "require" || pg[1].Service != "*" {
 		t.Errorf("postgres access %+v", pg)
+	}
+	if r := prod.Entries[0].Target.Redis; len(r) != 1 || r[0].Service != "cache" || r[0].Password != "keyring://prod-redis" {
+		t.Errorf("redis access %+v", r)
 	}
 }
 

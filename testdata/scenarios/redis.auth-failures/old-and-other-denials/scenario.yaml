@@ -1,0 +1,42 @@
+description: A failed login from yesterday is outside the 30 minute window; ACL LOG can be unreadable (null) on another server.
+source: ACL LOG of Redis 7.2.5.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    redis:
+      address: 172.18.0.4:6379
+      version: 7.2.5
+      uptime_seconds: 172800
+      loading: false
+      connected_clients: 3
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 1048576
+      max_memory: 0
+      evicted_keys: 0
+      rdb_changes_since_last_save: 0
+      rdb_last_save_age_seconds: null
+      aof_enabled: false
+      auth_denied: 1
+      auth_failures:
+        - { username: default, client: "172.18.0.7:40000", count: 1, age_seconds: 86400 }
+  - name: harbor-redis
+    type: redis
+    redis:
+      address: 172.20.0.3:6379
+      version: 7.2.5
+      uptime_seconds: 3600
+      loading: false
+      connected_clients: 8
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 1048576
+      max_memory: 0
+      evicted_keys: 0
+      rdb_changes_since_last_save: 0
+      rdb_last_save_age_seconds: null
+      aof_enabled: false
+      auth_denied: 0
+      auth_failures: null
+expect: []

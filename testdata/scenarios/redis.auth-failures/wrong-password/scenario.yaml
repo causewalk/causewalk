@@ -1,0 +1,25 @@
+description: After a password change the backend (172.18.0.7) keeps logging in with the old one; 214 failed logins, the last 3 s ago.
+source: ACL LOG of Redis 7.2.5 after CONFIG SET requirepass with a client still on the old password.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: redis
+    type: redis
+    redis:
+      address: 172.18.0.4:6379
+      version: 7.2.5
+      uptime_seconds: 7200
+      loading: false
+      connected_clients: 3
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 1048576
+      max_memory: 0
+      evicted_keys: 0
+      rdb_changes_since_last_save: 0
+      rdb_last_save_age_seconds: null
+      aof_enabled: false
+      auth_denied: 214
+      auth_failures:
+        - { username: default, client: "172.18.0.7:51234", count: 214, age_seconds: 3.2 }
+expect:
+  - { service: redis, severity: warning, confidence: high }

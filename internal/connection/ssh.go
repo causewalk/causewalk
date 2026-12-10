@@ -345,8 +345,14 @@ func authMethods(d SSHDestination, env SSHEnv) ([]ssh.AuthMethod, []string, func
 
 // DialContext opens a channel from the target's point of view: a unix socket
 // (direct-streamlocal) or a TCP address (direct-tcpip).
+// SSH channels do not support deadlines; the returned connection emulates
+// them (see deadlineConn) so clients relying on them cannot hang.
 func (s *SSH) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	return s.client.DialContext(ctx, network, addr)
+	c, err := s.client.DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	return withDeadlines(c), nil
 }
 
 // Describe implements Conn.

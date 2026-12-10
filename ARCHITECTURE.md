@@ -170,6 +170,7 @@ Implementation: `internal/connection/ssh.go`, `sshconfig.go`, `sshdocker.go`; te
   - changed key → always refused, with the known_hosts line it contradicts, even with `--accept-new-host`;
   - the client prefers the key algorithms already recorded for the host, so a host known by its RSA key is not reported as "changed" when it also offers ed25519.
 - One SSH connection per target, multiplexed channels; the Docker client allows at most 4 concurrent connections (channels) per target.
+- `direct-tcpip` channels do not support deadlines in `x/crypto/ssh` ("deadline not supported"). `SSH.DialContext` wraps them so a deadline closes the channel and reads/writes fail with `os.ErrDeadlineExceeded`; pgx and the Redis client bound every request with deadlines and would otherwise fail (Redis) or could hang on a stalled server (pgx ignores the error).
 
 ### Remote Docker access
 
@@ -248,7 +249,7 @@ type Detector interface {                                                    // 
 | `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `causewalk.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
 | `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
 | `postgres` (v0.3, M3.2) | — (Enricher over docker's `postgres` containers; native endpoints in M3.4) | `postgres.status`: settings, connections by state and top clients, blocked/blocking and long sessions (`pg_stat_activity`, `pg_blocking_pids`), replication (`pg_stat_replication` / `pg_stat_wal_receiver`) | — | connections near limit, long-running query, idle in transaction, lock wait, replication lag |
-| `redis` (v0.3) | — / endpoint | `INFO`, `CONFIG GET` (safe keys) | — | maxmemory, evictions, persistence errors |
+| `redis` (v0.3, M3.3) | — (Enricher over docker's `redis`/`valkey` containers) | `redis.status` from `INFO` and `ACL LOG` (own read-only RESP client, ADR-010) | — | maxmemory reached, persistence failing, auth failures (plus the log rule `app.redis-auth-failed` on clients) |
 | `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |
 
 ### Service type classification
@@ -267,7 +268,7 @@ for each target (parallel, bounded by settings.concurrency):
     providers := registry.Applicable(target, conn)
     services  := ∪ p.Discover()
     obs, gaps := ∪ p.Collect(services)                   // each collector has its own timeout
-    obs, gaps += ∪ e.Enrich(all services, all obs)       // enrichers (postgres) run last
+    obs, gaps += ∪ e.Enrich(all services, all obs)       // enrichers (postgres, redis) run last
     redact(obs)                                          // before anything leaves the engine
 merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 ```
@@ -418,7 +419,7 @@ Correlation never deletes findings; it annotates them.
 ## 8. Snapshot & diff (`internal/snapshot`)
 
 - Snapshot (M2.4, `internal/snapshot`) = the redacted `Diagnose` report (services, observations, edges, findings, gaps, errors, `workspace`/`environment`) plus `snapshot_version`, `name`, `created_at` and `targets` (the resolved targets with their connection spec, e.g. `ssh` + `user@host`, so `diff NAME` rescans the same hosts the same way; a target *name* alone is not enough, an ad-hoc `user@host` target is named after the host). `engine.Snapshot` sets `ScanRequest.Config`, which makes the docker provider add a `container.config` observation per container: image ref and image ID, entrypoint/cmd, user, env (as a map, so the redactor masks secret-looking keys whole and runs the free-text rules on the rest), memory/CPU/pids limits, privileged, JVM heap (`-Xmx`, `-XX:MaxRAMPercentage` parsed from `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, any other variable, then the command line), mounts and the healthcheck definition. `scan`/`diagnose`/`graph` do not collect it, so their output is unchanged.
-- Logs, events, the journal and `postgres.status` (sessions and their statements) are dropped from snapshots: they describe a time window or who was connected, not a state, are large, and are where unrecognised secrets are most likely.
+- Logs, events, the journal, `postgres.status` (sessions and their statements) and `redis.status` (clients, counters) are dropped from snapshots: they describe a time window or who was connected, not a state, are large, and are where unrecognised secrets are most likely.
 - Storage: `$XDG_DATA_HOME/causewalk/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/causewalk/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
 - Secret values are masked (`****`) on both sides, so a changed password does not show as a change; the diff says so in a note rather than storing a hash (even a truncated hash of a weak password can be brute-forced from a shared snapshot). `// TODO(design)`: a keyed fingerprint with a local key would allow "changed" without that risk.
 - Diff is **semantic**, keyed by `ServiceID`:
@@ -509,6 +510,7 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport 
 - Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. A Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically: without `-t`, with `--context`, and for `docker-context` targets saved or defined in a workspace (`cli.sshContext`), so the docker provider never dials an `ssh://` endpoint itself.
 - `target import docker-contexts` (M2.7) reads `contexts/meta/*/meta.json` through `connection.ListDockerContexts` (files only; `docker` is not run). It saves `unix://` contexts as `docker-context` targets and `ssh://` contexts as `ssh` targets, skips TCP/npipe, and never overwrites a saved target.
 - Workspace config (M2.3, `internal/config/workspace.go`): `causewalk.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
+- Redis logins (M3.3): `redis:` entries `{service, user, password: keyring://NAME, port}`; without one Causewalk connects without a password (Redis's default). See [docs/redis.md](docs/redis.md).
 - Database logins (M3.2): a target (saved or in `causewalk.yaml`) may list `postgres:` entries `{service, user, database, password: keyring://NAME, sslmode, port}`; `service` is a container name, Compose service or `*`. See [docs/postgres.md](docs/postgres.md).
 - Workspace settings: `timeout` (per target, 1s–10m) and `concurrency` (targets at once, 1–32) only. `read_only` and `redact_secrets` are not settable. Unknown fields are errors; errors carry file:line.
 - Reports carry `workspace` and `environment`; text output prints the scope first and a per-target summary last (`3 targets: 2 scanned, 1 failed (prod-db).`). Exit 3 only when no target was reachable.
@@ -562,7 +564,7 @@ causewalk/
 | Docker | Own minimal GET-only Engine API client (`internal/providers/docker/client.go`), see ADR-008 |
 | SSH | `golang.org/x/crypto/ssh`, `.../knownhosts`, `.../agent`; `github.com/kevinburke/ssh_config` |
 | Postgres | `github.com/jackc/pgx/v5` (protocol, SCRAM/MD5 auth, TLS; dials through `connection.Dialer`) |
-| Redis | `github.com/redis/go-redis/v9` |
+| Redis | own minimal RESP2 client (`internal/providers/redis/resp.go`), see ADR-010 |
 | Keyring | `github.com/zalando/go-keyring` |
 | MCP | `github.com/modelcontextprotocol/go-sdk` |
 | YAML | `gopkg.in/yaml.v3` (or `github.com/goccy/go-yaml` for line-numbered errors) |
@@ -601,5 +603,6 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 | 007 | Read-only; no mutating actions in MVP | Accepted |
 | 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. Reading files (Nginx config) uses `GET /containers/{id}/archive`, never `exec`. | Accepted |
 | 009 | Database checks log in over the network (through the target's dialer) with a role and a keyring password the user configured. A container's own `POSTGRES_PASSWORD` is never used, although it would make the checks zero-config: it is usually the superuser's, and using a secret read from the target without being asked would surprise users. `docker exec psql` is ruled out by ADR-008. | Accepted |
+| 010 | Redis is read with an own ~150-line RESP2 client instead of `go-redis`: it sends exactly `AUTH` (if configured), `INFO` and `ACL LOG <n>`, where a library adds `HELLO`, `CLIENT SETINFO` and retries. Replies are size- and depth-limited. Without a configured entry it connects without a password (Redis's default); a server that requires one becomes a gap. | Accepted |
 
 Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

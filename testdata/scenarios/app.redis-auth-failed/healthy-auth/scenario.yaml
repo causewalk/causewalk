@@ -1,0 +1,11 @@
+description: Log lines that mention AUTH or passwords without a failure, and an old NOAUTH from 40 minutes ago, do not match.
+source: Synthetic, from Redis client log formats.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: backend
+    type: spring-boot
+    logs:
+      - { at: -40m, stream: stderr, text: "io.lettuce.core.RedisCommandExecutionException: NOAUTH Authentication required." }
+      - { at: -1m, text: "Redis connection established, AUTH ok for user app" }
+      - { at: -1m, text: "Rotated Redis password in vault; clients will reload" }
+expect: []

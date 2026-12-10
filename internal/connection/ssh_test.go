@@ -463,3 +463,48 @@ func TestSSHRun(t *testing.T) {
 		}
 	}
 }
+
+// TestSSHTCPDeadlines: direct-tcpip channels do not support deadlines in
+// x/crypto/ssh; database clients set them on every request, so the SSH
+// connection must emulate them (seen on a real server: Redis checks failed
+// with "ssh: tcpChan: deadline not supported").
+func TestSSHTCPDeadlines(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	srv := sshtest.Start(t, sshtest.Options{Authorized: h.auth})
+	o := h.opts()
+	o.AcceptNewHost = true
+	c, err := connection.DialSSH(ctx(t), "me@"+srv.Addr(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	// A server that accepts and never answers.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			nc, err := l.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { nc.Close() })
+		}
+	}()
+
+	nc, err := c.DialContext(ctx(t), "tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	if err := nc.SetDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+		t.Fatalf("SetDeadline over SSH: %v", err)
+	}
+	if _, err := nc.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("read from a silent server: %v, want deadline exceeded", err)
+	}
+}

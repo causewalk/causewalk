@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/causewalk/causewalk/internal/discovery"
 	"github.com/causewalk/causewalk/internal/model"
 )
 
@@ -254,7 +255,7 @@ func explain(err error, a model.PostgresAccess) string {
 		}
 		return fmt.Sprintf("%s (SQLSTATE %s)", pg.Message, pg.Code)
 	}
-	var un *unreachableError
+	var un *discovery.UnreachableError
 	if errors.As(err, &un) {
 		return un.Error()
 	}

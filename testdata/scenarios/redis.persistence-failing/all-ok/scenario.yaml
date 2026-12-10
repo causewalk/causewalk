@@ -1,0 +1,26 @@
+description: Saves succeed; an AOF status of err while AOF is disabled is a leftover and not reported.
+source: INFO persistence of Redis 7.2.5.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: store-redis
+    type: redis
+    redis:
+      address: 172.18.0.4:6379
+      version: 7.2.5
+      uptime_seconds: 604800
+      loading: false
+      connected_clients: 12
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 104857600
+      max_memory: 0
+      evicted_keys: 0
+      rdb_last_bgsave_status: ok
+      rdb_changes_since_last_save: 12
+      rdb_last_save_age_seconds: 50
+      aof_enabled: false
+      aof_last_write_status: err
+      aof_last_bgrewrite_status: ok
+      auth_denied: 0
+      auth_failures: []
+expect: []

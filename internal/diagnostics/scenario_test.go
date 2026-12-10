@@ -19,6 +19,7 @@ import (
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
+	"github.com/causewalk/causewalk/internal/providers/redis"
 	"github.com/causewalk/causewalk/rules"
 )
 
@@ -56,8 +57,10 @@ type scenarioSvc struct {
 	State          map[string]any    `yaml:"state"`
 	// Postgres is a postgres.status payload (public JSON field names).
 	Postgres map[string]any `yaml:"postgres"`
-	Logs     []scenarioLog  `yaml:"logs"`
-	Events   *struct {
+	// Redis is a redis.status payload (public JSON field names).
+	Redis  map[string]any `yaml:"redis"`
+	Logs   []scenarioLog  `yaml:"logs"`
+	Events *struct {
 		Since     string          `yaml:"since"`
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
@@ -141,17 +144,18 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			obs(id, model.ObsContainerState, st)
 		}
 		if s.Postgres != nil {
-			b, err := json.Marshal(s.Postgres)
+			var st model.PostgresStatus
+			strictPayload(t, s.Name, s.Postgres, &st)
+			o, err := model.NewObservation(target, "postgres", model.ObsPostgresStatus, id, sc.CollectedAt, st)
 			if err != nil {
 				t.Fatal(err)
 			}
-			dec := json.NewDecoder(strings.NewReader(string(b)))
-			dec.DisallowUnknownFields()
-			var st model.PostgresStatus
-			if err := dec.Decode(&st); err != nil {
-				t.Fatalf("service %s postgres: %v", s.Name, err)
-			}
-			o, err := model.NewObservation(target, "postgres", model.ObsPostgresStatus, id, sc.CollectedAt, st)
+			in.Observations = append(in.Observations, o)
+		}
+		if s.Redis != nil {
+			var st model.RedisStatus
+			strictPayload(t, s.Name, s.Redis, &st)
+			o, err := model.NewObservation(target, "redis", model.ObsRedisStatus, id, sc.CollectedAt, st)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,6 +225,21 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 	return in
 }
 
+// strictPayload converts a YAML payload to its model type via JSON, so
+// scenarios use the public JSON field names; unknown fields are errors.
+func strictPayload(t *testing.T, svc string, in map[string]any, out any) {
+	t.Helper()
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		t.Fatalf("service %s payload: %v", svc, err)
+	}
+}
+
 func loadScenario(t *testing.T, path string) scenario {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -245,7 +264,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors())...)
+	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors())...)
 	if err != nil {
 		t.Fatal(err)
 	}

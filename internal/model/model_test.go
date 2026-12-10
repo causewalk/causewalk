@@ -171,6 +171,11 @@ func TestTargetValidate(t *testing.T) {
 		{"postgres injected database", pgTarget(PostgresAccess{Service: "db", User: "u", Database: "d host=evil"}), false},
 		{"postgres verify-full unsupported", pgTarget(PostgresAccess{Service: "db", User: "u", SSLMode: "verify-full"}), false},
 		{"postgres duplicate", pgTarget(PostgresAccess{Service: "db", User: "u"}, PostgresAccess{Service: "db", User: "v"}), false},
+		{"redis ok", redisTarget(RedisAccess{Service: "*", User: "monitor", Password: "keyring://r"}), true},
+		{"redis no password", redisTarget(RedisAccess{Service: "cache"}), true},
+		{"redis user without password", redisTarget(RedisAccess{Service: "cache", User: "monitor"}), false},
+		{"redis plain password", redisTarget(RedisAccess{Service: "cache", Password: "hunter2"}), false},
+		{"redis duplicate", redisTarget(RedisAccess{Service: "cache"}, RedisAccess{Service: "cache"}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,6 +185,10 @@ func TestTargetValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func redisTarget(a ...RedisAccess) Target {
+	return Target{Name: "cache", Connection: ConnectionSpec{Type: ConnLocal}, Redis: a}
 }
 
 func pgTarget(a ...PostgresAccess) Target {

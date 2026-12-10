@@ -1,0 +1,42 @@
+description: A cache at 60% of maxmemory (with past evictions) and a Redis without maxmemory are not at a limit.
+source: INFO of Redis 7.2.5 in Docker.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: cache
+    type: redis
+    redis:
+      address: 172.18.0.5:6379
+      version: 7.2.5
+      uptime_seconds: 3600
+      loading: false
+      connected_clients: 10
+      blocked_clients: 0
+      rejected_connections: 0
+      used_memory: 161061273
+      max_memory: 268435456
+      max_memory_policy: allkeys-lru
+      evicted_keys: 5000
+      rdb_changes_since_last_save: 0
+      rdb_last_save_age_seconds: null
+      aof_enabled: false
+      auth_denied: null
+      auth_failures: null
+  - name: queue
+    type: valkey
+    redis:
+      address: 172.18.0.6:6379
+      version: 8.0.1
+      uptime_seconds: 3600
+      loading: false
+      connected_clients: 3
+      blocked_clients: 2
+      rejected_connections: 0
+      used_memory: 2147483648
+      max_memory: 0
+      evicted_keys: 0
+      rdb_changes_since_last_save: 0
+      rdb_last_save_age_seconds: null
+      aof_enabled: false
+      auth_denied: null
+      auth_failures: null
+expect: []

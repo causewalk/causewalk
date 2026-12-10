@@ -48,7 +48,7 @@ func (s Snapshot) Workspace() string {
 
 // Dropped observation kinds: snapshots record configuration and state, not
 // what happened in a time window (logs, events, journal) or who was connected
-// (PostgreSQL sessions and their statements), which is large, has no stable
+// (PostgreSQL sessions and their statements, Redis clients and counters), which is large, has no stable
 // meaning across snapshots and is the most likely to hold secrets the
 // redaction rules miss.
 var dropped = map[string]bool{
@@ -56,6 +56,7 @@ var dropped = map[string]bool{
 	model.ObsContainerEvents: true,
 	model.ObsHostJournal:     true,
 	model.ObsPostgresStatus:  true,
+	model.ObsRedisStatus:     true,
 }
 
 // New builds a snapshot from an already redacted report, dropping

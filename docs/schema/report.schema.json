@@ -1166,6 +1166,25 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "redis.status"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/RedisStatus"
+              }
+            }
+          }
         }
       ],
       "description": "Observation is normalized data collected about a target or service at a point in time. Data is kept as raw JSON so that observations recorded from real systems can be replayed byte-for-byte in scenario tests and snapshots. Typed payloads are defined per Kind and decoded with Decode.",
@@ -1178,7 +1197,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal, postgres.status. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal, postgres.status, redis.status. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {
@@ -1485,6 +1504,131 @@
         "connections",
         "all_stats_visible",
         "sessions"
+      ],
+      "type": "object"
+    },
+    "RedisAuthFailure": {
+      "description": "RedisAuthFailure is one ACL LOG entry with reason \"auth\": repeated failed logins of one user from one client are counted in one entry.",
+      "properties": {
+        "age_seconds": {
+          "description": "AgeSeconds is how long ago the latest attempt was.",
+          "type": "number"
+        },
+        "client": {
+          "description": "Client is the client's address (ip:port).",
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "count",
+        "age_seconds"
+      ],
+      "type": "object"
+    },
+    "RedisStatus": {
+      "description": "RedisStatus is what Causewalk read from a Redis (or Valkey) server. Counters (evicted keys, denied logins) are totals since the server started.",
+      "properties": {
+        "address": {
+          "description": "Address is where Causewalk connected, from the target's point of view.",
+          "type": "string"
+        },
+        "aof_enabled": {
+          "type": "boolean"
+        },
+        "aof_last_bgrewrite_status": {
+          "type": "string"
+        },
+        "aof_last_write_status": {
+          "description": "AOFLastWriteStatus and AOFLastBgrewriteStatus are ok or err.",
+          "type": "string"
+        },
+        "auth_denied": {
+          "description": "AuthDenied is acl_access_denied_auth (Redis 6.2+): failed logins since start; null when the server does not report it.",
+          "type": "integer"
+        },
+        "auth_failures": {
+          "description": "AuthFailures are the failed-login entries of ACL LOG; null when ACL LOG could not be read (Redis < 6, or the user lacks the permission).",
+          "items": {
+            "$ref": "#/$defs/RedisAuthFailure"
+          },
+          "type": "array"
+        },
+        "blocked_clients": {
+          "type": "integer"
+        },
+        "connected_clients": {
+          "type": "integer"
+        },
+        "evicted_keys": {
+          "type": "integer"
+        },
+        "loading": {
+          "description": "Loading is true while the dataset is being loaded from disk.",
+          "type": "boolean"
+        },
+        "max_memory": {
+          "description": "MaxMemory is 0 when no limit is set.",
+          "type": "integer"
+        },
+        "max_memory_policy": {
+          "type": "string"
+        },
+        "mode": {
+          "description": "Mode is standalone, cluster or sentinel.",
+          "type": "string"
+        },
+        "rdb_changes_since_last_save": {
+          "type": "integer"
+        },
+        "rdb_last_bgsave_status": {
+          "description": "RDBLastBgsaveStatus is ok or err.",
+          "type": "string"
+        },
+        "rdb_last_save_age_seconds": {
+          "description": "RDBLastSaveAgeSeconds is the time since the last successful save, by the server's clock; null when unknown.",
+          "type": "integer"
+        },
+        "rejected_connections": {
+          "type": "integer"
+        },
+        "role": {
+          "description": "Role is master or slave.",
+          "type": "string"
+        },
+        "uptime_seconds": {
+          "type": "integer"
+        },
+        "used_memory": {
+          "type": "integer"
+        },
+        "version": {
+          "description": "Version is redis_version (valkey_version for Valkey).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address",
+        "version",
+        "uptime_seconds",
+        "loading",
+        "connected_clients",
+        "blocked_clients",
+        "rejected_connections",
+        "used_memory",
+        "max_memory",
+        "evicted_keys",
+        "rdb_changes_since_last_save",
+        "rdb_last_save_age_seconds",
+        "aof_enabled",
+        "auth_denied",
+        "auth_failures"
       ],
       "type": "object"
     },
