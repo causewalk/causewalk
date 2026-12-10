@@ -91,6 +91,9 @@ type ScanRequest struct {
 	LogTail int
 	// WeakEdges adds low-confidence edges from shared Docker networks (Graph only).
 	WeakEdges bool
+	// Workspace and Environment label the report when targets come from a
+	// stackdoctor.yaml environment.
+	Workspace, Environment string
 }
 
 // Defaults for ScanRequest.
@@ -103,6 +106,7 @@ const (
 // Failures are recorded in the report; Scan itself only fails on invalid input.
 func (e *Engine) Scan(ctx context.Context, req ScanRequest) (model.Report, error) {
 	r := model.NewReport(e.version, e.now())
+	r.Workspace, r.Environment = req.Workspace, req.Environment
 	for _, t := range req.Targets {
 		if err := t.Validate(); err != nil {
 			return r, err

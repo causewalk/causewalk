@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -218,5 +220,74 @@ func TestDiagnose(t *testing.T) {
 	out, _ := json.Marshal(r)
 	if strings.Contains(string(out), "hunter2") {
 		t.Fatalf("findings were built from unredacted data: %s", out)
+	}
+}
+
+// Targets are scanned in parallel, never more than settings.concurrency at
+// once. Each open blocks until the test releases it, so the bound is checked
+// without timing assumptions.
+func TestScanBoundedConcurrency(t *testing.T) {
+	t.Parallel()
+	const limit, targets = 2, 7
+	var (
+		mu       sync.Mutex
+		active   int
+		maxSeen  int
+		entered  = make(chan struct{}, targets)
+		release  = make(chan struct{})
+		openedBy = map[string]bool{}
+	)
+	open := func(ctx context.Context, tg model.Target) (connection.Conn, error) {
+		mu.Lock()
+		active++
+		maxSeen = max(maxSeen, active)
+		openedBy[tg.Name] = true
+		mu.Unlock()
+		entered <- struct{}{}
+		<-release
+		mu.Lock()
+		active--
+		mu.Unlock()
+		return nil, errors.New("unreachable")
+	}
+	settings := model.DefaultSettings()
+	settings.Concurrency = limit
+	e := New("test", []discovery.Provider{fakeProvider{}}, WithOpener(open), WithSettings(settings))
+
+	var req ScanRequest
+	for i := range targets {
+		req.Targets = append(req.Targets, localTarget(fmt.Sprintf("t%d", i)))
+	}
+	done := make(chan model.Report)
+	go func() {
+		r, _ := e.Scan(context.Background(), req)
+		done <- r
+	}()
+	check := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if active > limit {
+			t.Errorf("%d targets open at once, limit %d", active, limit)
+		}
+	}
+	// Fill the pool, then let one finish for every new one that starts.
+	for range limit {
+		<-entered
+	}
+	check()
+	for range targets - limit {
+		release <- struct{}{}
+		<-entered
+		check()
+	}
+	for range limit {
+		release <- struct{}{}
+	}
+	r := <-done
+	if maxSeen != limit {
+		t.Errorf("max parallel opens %d, want %d (targets should run in parallel up to the limit)", maxSeen, limit)
+	}
+	if len(openedBy) != targets || len(r.Errors) != targets {
+		t.Errorf("opened %d, errors %d; every target must be attempted and reported", len(openedBy), len(r.Errors))
 	}
 }

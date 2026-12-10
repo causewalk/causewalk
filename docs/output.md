@@ -18,7 +18,7 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 2. **Likely root cause(s)**: ranked by severity, confidence and number of affected services. Each one shows the service, the impact chain (`redis → backend → nginx`), the evidence (log lines, state, events, dependency facts, with age), suggested steps to run manually, and how to verify the fix.
 3. **Explained by other findings**: symptoms linked to a cause, each with a `why:` line that explains the link (dependency edge, its source and confidence, timing).
 4. **Problems with no visible cause**: findings nothing explains, including symptoms whose cause StackDoctor cannot see.
-5. **Summary** and the reminder that findings are candidates.
+5. **Summary** and the reminder that findings are candidates. With several targets, or when one failed, a line like `3 targets: 2 scanned, 1 failed (prod-db).` follows (`scan` and `graph` print it too).
 6. **Not checked**: what StackDoctor could not look at (capability gaps), merged when identical, e.g. `! prod/docker container.logs: permission denied (×40)`. A missing finding means nothing for something that was not checked.
 
 `--min-severity` hides findings below a severity in text output (they are counted in the summary; JSON always has all of them).
@@ -35,6 +35,7 @@ StackDoctor's commands print text for people (`-o text`, the default) or JSON fo
 |---|---|
 | `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
 | `stackdoctor_version`, `generated_at`, `targets` | Run metadata. |
+| `workspace`, `environment` | Set when targets came from `stackdoctor.yaml` (`--env`, or `-t` naming a workspace target). See [config.md](config.md). |
 | `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it) or `systemd` (a failed unit; the real unit name is in `meta.unit`). |
 | `edges` | Dependencies (`from` depends on `to`) with `source`, `confidence` and `evidence` (`diagnose` and `graph`). Sources: `user`, `label`, `compose_depends_on`, `nginx_upstream` (high); `env_var`, `tcp_observed` (medium); `network` (low, `graph --weak` only). Several edges between the same pair are all listed. |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |

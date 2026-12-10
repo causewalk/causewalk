@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -94,9 +95,10 @@ func (d deps) resolvedSSH(dest string) string {
 }
 
 func newTargetListCmd(d deps) *cobra.Command {
-	return &cobra.Command{
+	var configFile string
+	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List saved targets",
+		Short: "List saved targets and the environments of the workspace file",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			f, path, err := d.loadConfig()
@@ -104,33 +106,65 @@ func newTargetListCmd(d deps) *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
+			ws, err := d.workspace(&collectFlags{configFile: configFile}, configFile != "")
+			if err != nil {
+				return err
+			}
 			if len(f.Targets) == 0 {
 				fmt.Fprintf(out, "No saved targets in %s.\nAdd one with: stackdoctor target add NAME --ssh DESTINATION\n", path)
+			} else {
+				tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+				fmt.Fprintln(tw, "NAME\tTYPE\tDESTINATION\tRESOLVES TO")
+				for _, t := range f.Targets {
+					d.targetRow(tw, t, "")
+				}
+				if err := tw.Flush(); err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "\nConfig: %s\n", path)
+			}
+			if ws == nil {
 				return nil
 			}
+			saved := f
+			fmt.Fprintf(out, "\nWorkspace %s (%s)\n", ws.Name, ws.Path)
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tTYPE\tDESTINATION\tRESOLVES TO")
-			for _, t := range f.Targets {
-				dest, resolved := t.Connection.Host, "-"
-				switch t.Connection.Type {
-				case model.ConnSSH:
-					if r := d.resolvedSSH(dest); r != "" {
-						resolved = r
+			fmt.Fprintln(tw, "ENVIRONMENT\tNAME\tTYPE\tDESTINATION\tRESOLVES TO")
+			for _, env := range ws.Environments {
+				for _, e := range env.Entries {
+					t, err := d.resolveRef(e, saved)
+					if err != nil {
+						fmt.Fprintf(tw, "%s\t%s\t-\t-\t%s\n", env.Name, e.Ref, "error: "+err.Error())
+						continue
 					}
-				case model.ConnDockerContext:
-					dest = t.Connection.Context
-				case model.ConnLocal:
-					dest = "this machine"
+					d.targetRow(tw, t, env.Name+"\t")
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", t.Name, t.Connection.Type, dest, resolved)
 			}
 			if err := tw.Flush(); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "\nConfig: %s\n", path)
+			fmt.Fprintf(out, "\nScan an environment with: stackdoctor diagnose --env %s\n", ws.Environments[0].Name)
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&configFile, "config", "", "workspace file to list instead of the stackdoctor.yaml found in this directory or above")
+	return cmd
+}
+
+// targetRow writes one target line; prefix fills leading columns.
+func (d deps) targetRow(w io.Writer, t model.Target, prefix string) {
+	dest, resolved := t.Connection.Host, "-"
+	switch t.Connection.Type {
+	case model.ConnSSH:
+		if r := d.resolvedSSH(dest); r != "" {
+			resolved = r
+		}
+	case model.ConnDockerContext:
+		dest = t.Connection.Context
+	case model.ConnLocal:
+		dest = "this machine"
+	}
+	fmt.Fprintf(w, "%s%s\t%s\t%s\t%s\n", prefix, t.Name, t.Connection.Type, dest, resolved)
 }
 
 func newTargetRemoveCmd(d deps) *cobra.Command {

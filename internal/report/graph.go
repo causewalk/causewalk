@@ -85,6 +85,7 @@ func GraphText(w io.Writer, r model.Report, opt GraphOptions) error {
 		linked[l.From], linked[l.To] = true, true
 	}
 
+	scopeLine(p, r, st)
 	targetErrors(p, r, st)
 	for i, target := range r.Targets {
 		if i > 0 {
@@ -133,6 +134,9 @@ func GraphText(w io.Writer, r model.Report, opt GraphOptions) error {
 	p.line("")
 	p.line("%s", st.dim("A → B means A depends on B. Confidence: high = declared (depends_on, labels, Nginx upstream),"))
 	p.line("%s", st.dim("medium = inferred from env vars or an open TCP connection, low = shared network only (--weak)."))
+	if line := targetSummary(r, st); line != "" {
+		p.line("%s", line)
+	}
 	notChecked(p, r, st)
 	return p.err
 }

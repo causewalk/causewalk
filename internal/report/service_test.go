@@ -45,6 +45,7 @@ func TestOutline(t *testing.T) {
 		"  failed systemd units",
 		"    ✗ backup@db.service  failed",
 		"down  ✗ connect failed",
+		"  connect: dial tcp: timeout",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("outline:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

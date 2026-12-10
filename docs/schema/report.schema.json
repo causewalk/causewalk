@@ -1220,6 +1220,10 @@
       },
       "type": "array"
     },
+    "environment": {
+      "description": "Environment is the workspace environment scanned (--env), if any.",
+      "type": "string"
+    },
     "errors": {
       "items": {
         "$ref": "#/$defs/TargetError"

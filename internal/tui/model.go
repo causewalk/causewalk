@@ -358,6 +358,12 @@ func (m Model) header() string {
 	}
 	var parts []string
 	if !m.loadedAt.IsZero() {
+		if m.report.Environment != "" {
+			parts = append(parts, "env "+m.report.Environment)
+		}
+		if _, _, failed := report.TargetStatus(m.report); len(failed) > 0 {
+			parts = append(parts, fmt.Sprintf("%d/%d targets failed", len(failed), len(m.report.Targets)))
+		}
 		parts = append(parts, fmt.Sprintf("%d services", len(m.report.Services)),
 			report.FindingCounts(m.report.Findings, m.opt.Style))
 		if n := len(m.report.Gaps); n > 0 {

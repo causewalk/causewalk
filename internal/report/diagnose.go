@@ -36,6 +36,7 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	}
 	visible := func(f model.Finding) bool { return f.Severity.AtLeast(opt.MinSeverity) }
 
+	scopeLine(p, r, st)
 	targetErrors(p, r, st)
 
 	var roots, explained, unexplained []model.Finding
@@ -64,6 +65,9 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 		p.line("%s No problems found in %s (%s checked).", st.ok(), plural(len(r.Services), "service"), plural(opt.RulesChecked, "rule"))
 		if hidden > 0 {
 			p.line("  %s below %s not shown.", plural(hidden, "finding"), opt.MinSeverity)
+		}
+		if line := targetSummary(r, st); line != "" {
+			p.line("%s", line)
 		}
 		notChecked(p, r, st)
 		return p.err
@@ -116,6 +120,9 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 		summaryLine += fmt.Sprintf(" %s below %s not shown.", plural(hidden, "finding"), opt.MinSeverity)
 	}
 	p.line("%s", summaryLine)
+	if line := targetSummary(r, st); line != "" {
+		p.line("%s", line)
+	}
 	p.line("%s", st.dim("Findings are candidates based on the evidence shown; verify before acting."))
 	notChecked(p, r, st)
 	return p.err

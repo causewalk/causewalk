@@ -45,13 +45,19 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 
 	for _, target := range r.Targets {
 		heading := st.bold(target)
+		var errs []model.TargetError
 		for _, e := range r.Errors {
 			if e.Target == target {
-				heading += "  " + st.red("✗ "+e.Stage+" failed")
-				break
+				errs = append(errs, e)
 			}
 		}
+		if len(errs) > 0 {
+			heading += "  " + st.red("✗ "+errs[0].Stage+" failed")
+		}
 		out = append(out, OutlineEntry{Text: heading})
+		for _, e := range errs {
+			out = append(out, OutlineEntry{Depth: 1, Text: st.dim(e.Stage + ": " + e.Message)})
+		}
 
 		var containers, units []model.Service
 		for _, s := range r.Services {

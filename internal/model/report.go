@@ -31,7 +31,9 @@ type Report struct {
 	StackdoctorVersion string    `json:"stackdoctor_version"`
 	GeneratedAt        time.Time `json:"generated_at"`
 	Workspace          string    `json:"workspace,omitempty"`
-	Targets            []string  `json:"targets"`
+	// Environment is the workspace environment scanned (--env), if any.
+	Environment string   `json:"environment,omitempty"`
+	Targets     []string `json:"targets"`
 
 	Services     []Service       `json:"services"`
 	Edges        []Edge          `json:"edges,omitempty"`

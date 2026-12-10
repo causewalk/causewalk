@@ -46,6 +46,7 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 		}
 	}
 
+	scopeLine(p, r, st)
 	hosts := hostsByTarget(r)
 	for i, target := range r.Targets {
 		if i > 0 {
@@ -105,6 +106,10 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 		}
 	}
 
+	if line := targetSummary(r, st); line != "" {
+		p.line("")
+		p.line("%s", line)
+	}
 	notChecked(p, r, st)
 	return p.err
 }

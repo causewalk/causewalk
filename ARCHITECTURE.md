@@ -430,7 +430,7 @@ Correlation never deletes findings; it annotates them. All annotations are expla
 
 ```
 stackdoctor                       # → TUI if TTY, help otherwise
-stackdoctor scan      [-t T | --env E | --context C] [-o text|json]
+stackdoctor scan      [-t T | --env E | --context C] [--config F] [-o text|json]
 stackdoctor diagnose  [...]       [--min-severity warning] [--fail-on critical] [-o text|json|markdown]
 stackdoctor graph     [...]       [-o text|json|dot|mermaid] [--evidence] [--weak]
 stackdoctor logs      -t T SERVICE [--since 30m] [--grep re]
@@ -466,8 +466,10 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport.
 
 - User config: `$XDG_CONFIG_HOME/stackdoctor/config.yaml`, default `~/.config/stackdoctor/config.yaml` on every OS (targets added with `stackdoctor target add`; `internal/config`). Written atomically with mode 0600; holds no secrets.
 - Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. Without `-t`, a Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically.
-- Workspace config: `stackdoctor.yaml` discovered by walking up from CWD (like `.git`), or `--config`.
-- Precedence: flags > env (`STACKDOCTOR_*`) > workspace file > user config > defaults.
+- Workspace config (M2.3, `internal/config/workspace.go`): `stackdoctor.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
+- Workspace settings: `timeout` (per target, 1s–10m) and `concurrency` (targets at once, 1–32) only. `read_only` and `redact_secrets` are not settable. Unknown fields are errors; errors carry file:line.
+- Reports carry `workspace` and `environment`; text output prints the scope first and a per-target summary last (`3 targets: 2 scanned, 1 failed (prod-db).`). Exit 3 only when no target was reachable.
+- Precedence: flags > workspace file > user config > defaults. (`STACKDOCTOR_*` environment variables: planned.)
 - Schema documented in `docs/config.md` and validated with clear errors (line numbers).
 
 ## 12. Repository layout

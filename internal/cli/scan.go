@@ -40,6 +40,9 @@ type deps struct {
 	// hostProviders are the providers besides Docker (linux). Tests leave it
 	// nil so results do not depend on the machine running them.
 	hostProviders func() []discovery.Provider
+	// cwd is where the search for stackdoctor.yaml starts; nil in tests
+	// unless a test sets it.
+	cwd func() (string, error)
 	// interactive reports whether stdin and stdout are a terminal; runTUI
 	// starts the TUI. Nil in tests unless a test sets them.
 	interactive func() bool
@@ -53,6 +56,7 @@ func defaultDeps() deps {
 		getenv:      os.Getenv,
 		sshEnv:      connection.OSSSHEnv,
 		interactive: stdioInteractive,
+		cwd:         os.Getwd,
 		runTUI:      defaultRunTUI,
 		hostProviders: func() []discovery.Provider {
 			return []discovery.Provider{linux.New(time.Now)}
@@ -83,6 +87,8 @@ type collectFlags struct {
 	logLines   int
 	targets    []string
 	acceptNew  bool
+	env        string
+	configFile string
 }
 
 func (f *collectFlags) register(cmd *cobra.Command) {
@@ -98,6 +104,10 @@ func (f *collectFlags) registerCollect(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.contextArg, "context", "", "Docker context to use instead of the active one")
 	cmd.Flags().StringArrayVarP(&f.targets, "target", "t", nil,
 		"target to scan: a name from `stackdoctor target list`, an ~/.ssh/config alias, user@host[:port] or \"local\" (repeatable)")
+	cmd.Flags().StringVarP(&f.env, "env", "e", "",
+		"scan every target of this environment of the workspace file (stackdoctor.yaml)")
+	cmd.Flags().StringVar(&f.configFile, "config", "",
+		"workspace file to use instead of the stackdoctor.yaml found in this directory or above")
 	cmd.Flags().BoolVar(&f.acceptNew, "accept-new-host", false,
 		"trust and record the SSH host key of a host not yet in known_hosts (verify its fingerprint first); a changed key is always refused")
 	cmd.Flags().DurationVar(&f.since, "since", engine.DefaultWindow, "how far back to collect logs and events")
@@ -125,16 +135,16 @@ func (f *collectFlags) validate() error {
 
 // request builds the scan request from the flags; see targets.go for how
 // targets are resolved.
-func (d deps) request(f *collectFlags) (engine.ScanRequest, error) {
+func (d deps) request(f *collectFlags) (engine.ScanRequest, scope, error) {
 	tail := f.logLines
 	if tail == 0 {
 		tail = -1 // engine: negative disables logs
 	}
-	targets, err := d.resolveTargets(f)
+	targets, sc, err := d.resolveTargets(f)
 	if err != nil {
-		return engine.ScanRequest{}, err
+		return engine.ScanRequest{}, scope{}, err
 	}
-	return engine.ScanRequest{Targets: targets, Window: f.since, LogTail: tail}, nil
+	return engine.ScanRequest{Targets: targets, Window: f.since, LogTail: tail, Workspace: sc.workspace, Environment: sc.env}, sc, nil
 }
 
 // prepare validates flags and builds the providers, engine and request shared
@@ -143,11 +153,14 @@ func (d deps) prepare(f *collectFlags) (*engine.Engine, engine.ScanRequest, func
 	if err := f.validate(); err != nil {
 		return nil, engine.ScanRequest{}, nil, err
 	}
-	req, err := d.request(f)
+	req, sc, err := d.request(f)
 	if err != nil {
 		return nil, engine.ScanRequest{}, nil, err
 	}
 	var opts []engine.Option
+	if sc.settings != nil {
+		opts = append(opts, engine.WithSettings(*sc.settings))
+	}
 	if needsSSH(req.Targets) {
 		env, err := d.sshEnv()
 		if err != nil {

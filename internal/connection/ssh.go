@@ -145,7 +145,8 @@ func dialHop(ctx context.Context, via *ssh.Client, d SSHDestination, opt SSHOpti
 		raw, err = nd.DialContext(ctx, "tcp", d.Addr())
 	}
 	if err != nil {
-		return nil, notes, fmt.Errorf("connect: %w", err)
+		// Credentials were never offered: notes about keys would mislead.
+		return nil, nil, fmt.Errorf("connect: %w", err)
 	}
 	// The handshake has no context parameter; bound it with a deadline.
 	deadline := time.Now().Add(cfg.Timeout)

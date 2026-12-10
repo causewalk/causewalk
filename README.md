@@ -6,7 +6,7 @@ An open-source infrastructure diagnostic engine for humans and AI agents.
 
 `Agentless` · `Local-first` · `Read-only` · `AI-optional` · `Extensible`
 
-> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `stackdoctor` (or `stackdoctor tui`) in a terminal to browse services, logs and findings interactively, and `stackdoctor graph` (`-o dot|mermaid`) to see who depends on whom. MCP is not built yet. See [ROADMAP.md](ROADMAP.md).
+> **Status: pre-alpha.** `scan`, `diagnose` and `rules` work against the local Docker host (any Docker context with a Unix socket) and against remote hosts over SSH (`-t <ssh-alias>`, nothing installed on the host). Run `stackdoctor` (or `stackdoctor tui`) in a terminal to browse services, logs and findings interactively, and `stackdoctor graph` (`-o dot|mermaid`) to see who depends on whom. A `stackdoctor.yaml` groups targets into environments: `stackdoctor diagnose --env production` checks them all in parallel (see [docs/config.md](docs/config.md)). MCP is not built yet. See [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -75,6 +75,8 @@ Requires Go 1.26+.
 - [PRD.md](PRD.md): what we are building and why
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
 - [ROADMAP.md](ROADMAP.md): milestones
+- [docs/config.md](docs/config.md): targets, `stackdoctor.yaml` workspaces and environments
+- [docs/output.md](docs/output.md): text and JSON output, exit codes
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents (and humans)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute
 

@@ -271,6 +271,37 @@ func TestEncryptedKeyIsSkippedWithHint(t *testing.T) {
 	}
 }
 
+// When the TCP connection fails, no credential was offered, so notes about
+// skipped keys would point the user at the wrong problem.
+func TestConnectFailureHasNoKeyNotes(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("passphrase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := filepath.Join(h.dir, ".ssh", "enc_key")
+	writeFile(t, enc, string(pem.EncodeToMemory(block)))
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close() // nothing listens here any more: connection refused
+	host, port, _ := net.SplitHostPort(addr)
+	usable := filepath.Join(h.dir, ".ssh", "id_ed25519")
+	h.config(fmt.Sprintf("Host box\n  HostName %s\n  Port %s\n  IdentityFile %s\n  IdentityFile %s\n", host, port, enc, usable))
+
+	_, err = connection.DialSSH(ctx(t), "box", h.opts())
+	if err == nil || !strings.Contains(err.Error(), "connect:") {
+		t.Fatalf("want a connect error, got %v", err)
+	}
+	if strings.Contains(err.Error(), "identity file") {
+		t.Errorf("key notes on a TCP failure: %v", err)
+	}
+}
+
 // fakeDocker answers GET /_ping on a unix socket.
 func fakeDocker(t *testing.T) string {
 	t.Helper()
