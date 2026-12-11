@@ -73,6 +73,7 @@ Findings:
 - `id` is deterministic (`f_` + hash of rule and services), so the same problem keeps its ID across runs.
 - `role` is `cause`, `symptom` or `either`.
 - `root_cause` is set by correlation.
+- `origin` is set when the rule is not built in: `community:NAME` for a trusted rule repository ([rule-repos.md](rule-repos.md)), `plugin:NAME` for a plugin's finding ([plugins.md](plugins.md)).
 - `caused_by` and `impacts` are lists of finding IDs.
 - `links` describes each `caused_by` link, strongest first:
   - `cause` is the ID of the finding that likely explains this one.

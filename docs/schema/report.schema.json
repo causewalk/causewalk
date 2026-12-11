@@ -567,6 +567,10 @@
           },
           "type": "array"
         },
+        "origin": {
+          "description": "Origin says where a finding's rule comes from when it is not built in: \"community:NAME\" (a trusted rule repository) or \"plugin:NAME\".",
+          "type": "string"
+        },
         "recommendation": {
           "items": {
             "$ref": "#/$defs/Step"

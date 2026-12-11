@@ -84,7 +84,7 @@ func convert(o model.Observation, known map[model.ServiceID]bool) (model.Finding
 	ids := []model.ServiceID{o.Service}
 	f := model.Finding{
 		ID: model.FindingID(in.RuleID, ids), RuleID: in.RuleID, Title: title,
-		Severity: sev, Confidence: conf, Role: role, Services: ids,
+		Severity: sev, Confidence: conf, Role: role, Services: ids, Origin: "plugin:" + o.Provider,
 	}
 	for _, e := range in.Evidence[:min(len(in.Evidence), maxEvidence)] {
 		src := clip(e.Source, 20)

@@ -29,6 +29,20 @@ type File struct {
 	// Plugins are the plugins the user trusted (`causewalk plugin trust`),
 	// by name. Nothing else may make a plugin run.
 	Plugins map[string]TrustedPlugin `yaml:"plugins,omitempty"`
+	// RuleRepos are the community rule repositories the user trusted
+	// (`causewalk rules add|trust`), by name.
+	RuleRepos map[string]TrustedRuleRepo `yaml:"rule_repos,omitempty"`
+}
+
+// TrustedRuleRepo pins a rule repository: its path, the digest of all its
+// rule files and of each rule's file (rule ID → hex SHA-256). Commit is the
+// git commit at trust time, for information only.
+type TrustedRuleRepo struct {
+	Path      string            `yaml:"path"`
+	Commit    string            `yaml:"commit,omitempty"`
+	Digest    string            `yaml:"digest"`
+	Rules     map[string]string `yaml:"rules"`
+	TrustedAt time.Time         `yaml:"trusted_at"`
 }
 
 // TrustedPlugin records what the user accepted: the SHA-256 of every plugin
@@ -190,7 +204,7 @@ func (f File) Save(path string) error {
 		return fmt.Errorf("create config directory: %w", err)
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# Causewalk user config. Edit with `causewalk target add|remove`, `causewalk plugin trust|untrust`.\n")
+	buf.WriteString("# Causewalk user config. Edit with `causewalk target add|remove`, `causewalk plugin trust|untrust`, `causewalk rules add|trust|remove`.\n")
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(f); err != nil {

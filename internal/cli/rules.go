@@ -23,22 +23,31 @@ import (
 
 // builtinDiagnostics loads the embedded rules and the providers' Go detectors.
 // Both are checked in CI, so an error here means a broken build (exit 4).
-func builtinDiagnostics() (*diagnostics.Engine, error) {
+func builtinDiagnostics() (*diagnostics.Engine, error) { return diagnosticsWith(nil) }
+
+// diagnosticsWith is builtinDiagnostics plus extra rules (trusted community
+// repositories, already checked not to clash with built-in IDs).
+func diagnosticsWith(extra []*diagnostics.Rule) (*diagnostics.Engine, error) {
 	rs, err := diagnostics.LoadFS(rules.Builtin(), "builtin")
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules are invalid: %w", err)
 	}
-	return diagnostics.New(rs, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())...)
+	return diagnostics.New(slices.Concat(rs, extra), builtinDetectors()...)
 }
 
-func newRulesCmd() *cobra.Command {
+func builtinDetectors() []diagnostics.Detector {
+	return slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())
+}
+
+func newRulesCmd(d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rules",
-		Short: "List, show and validate diagnostic rules",
+		Short: "List, show and validate diagnostic rules; add community rule repositories",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newRulesListCmd(), newRulesShowCmd(), newRulesValidateCmd())
+	cmd.AddCommand(newRulesListCmd(d), newRulesShowCmd(d), newRulesValidateCmd(),
+		newRulesAddCmd(d), newRulesTrustCmd(d), newRulesRemoveCmd(d))
 	return cmd
 }
 
@@ -51,6 +60,7 @@ type ruleSummary struct {
 	ServiceType []string `json:"service_type,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
 	Source      string   `json:"source"`
+	Origin      string   `json:"origin,omitempty"`
 }
 
 // summaries lists rules and detectors together, sorted by id.
@@ -59,7 +69,7 @@ func summaries(e *diagnostics.Engine) []ruleSummary {
 	for _, r := range e.Rules() {
 		list = append(list, ruleSummary{
 			ID: r.ID, Name: r.Name, Severity: string(r.Severity), Confidence: string(r.Confidence),
-			Role: string(r.Role), ServiceType: r.Match.ServiceType, Tags: r.Tags, Source: r.Source,
+			Role: string(r.Role), ServiceType: r.Match.ServiceType, Tags: r.Tags, Source: r.Source, Origin: r.Origin,
 		})
 	}
 	for _, d := range e.Detectors() {
@@ -73,17 +83,17 @@ func summaries(e *diagnostics.Engine) []ruleSummary {
 	return list
 }
 
-func newRulesListCmd() *cobra.Command {
+func newRulesListCmd(d deps) *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List built-in diagnostic rules and detectors",
+		Short: "List diagnostic rules and detectors: built-in and from trusted repositories",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if output != "text" && output != "json" {
 				return usageError{fmt.Errorf("invalid --output %q (want text or json)", output)}
 			}
-			e, err := builtinDiagnostics()
+			e, issues, err := d.allDiagnostics()
 			if err != nil {
 				return err
 			}
@@ -94,7 +104,15 @@ func newRulesListCmd() *cobra.Command {
 				enc.SetIndent("", "  ")
 				return enc.Encode(list)
 			}
-			return rulesTable(out, list)
+			if err := rulesTable(out, list); err != nil {
+				return err
+			}
+			for _, issue := range issues {
+				if _, err := fmt.Fprintf(out, "! %s\n", issue); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "text", "output format: text or json")
@@ -110,7 +128,10 @@ func rulesTable(w io.Writer, list []ruleSummary) error {
 			types = "any"
 		}
 		name := r.Name
-		if strings.HasPrefix(r.Source, "builtin:go/") {
+		switch {
+		case r.Origin != "":
+			name += " (" + r.Origin + ")"
+		case strings.HasPrefix(r.Source, "builtin:go/"):
 			name += " (Go detector)"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Severity, r.Role, types, name)
@@ -122,13 +143,13 @@ func rulesTable(w io.Writer, list []ruleSummary) error {
 	return err
 }
 
-func newRulesShowCmd() *cobra.Command {
+func newRulesShowCmd(d deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show RULE_ID",
-		Short: "Print a built-in rule's YAML (or a Go detector's description)",
+		Short: "Print a rule's YAML (or a Go detector's description)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			e, err := builtinDiagnostics()
+			e, _, err := d.allDiagnostics()
 			if err != nil {
 				return err
 			}

@@ -30,6 +30,9 @@ type Finding struct {
 	Evidence       []Evidence  `json:"evidence"`
 	Recommendation []Step      `json:"recommendation,omitempty"`
 	Verification   []Step      `json:"verification,omitempty"`
+	// Origin says where a finding's rule comes from when it is not built in:
+	// "community:NAME" (a trusted rule repository) or "plugin:NAME".
+	Origin string `json:"origin,omitempty"`
 
 	// RootCause is set by correlation: nothing explains this finding and its role
 	// is not "symptom". Still a candidate, not a certainty.

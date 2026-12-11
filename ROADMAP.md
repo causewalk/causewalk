@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **25 / 31 milestones**
+Progress: **26 / 31 milestones**
 
 ---
 
@@ -152,7 +152,9 @@ Goal: others can extend Causewalk without forking it.
   - Protocol v1 (ARCHITECTURE §15): one process per plugin per target, JSON-RPC 2.0 line-delimited on stdio; `initialize` / `enrich` / `shutdown`, plugin → host `host.run` (allowlisted CommandIDs declared in `plugin.yaml`) and `host.dial`/`send`/`recv`/`close` (declared ports of the target's services, address chosen by the host, ≤ 8 streams). Plugins enrich (no service discovery in v1). Findings are `plugin.finding` observations validated by the pure `plugin.findings` detector (namespace, known service, enums, evidence), so diagnostics stay pure and scenarios replay them.
   - Trust: `causewalk plugin list|trust|untrust`; trust shows the declared capabilities and records the SHA-256 of `plugin.yaml` and the executable without running it; digests re-checked before every start; group/world-writable or symlinked files refused; untrusted/changed plugins show as gaps, also in MCP. Input to plugins is redacted (labels, observations, multi-line logs); spawning lives in `internal/connection`.
   - `pkg/sdk` (`Serve`, `Host.Run`, `Host.Dial` → `net.Conn`, `FindingObservation`, `Peer`), `examples/plugins/memcached` (stats over `host.dial`: connection limit, near limit, evictions). Tests build both the example and a rogue plugin and run them through the host (refusals, namespace, redaction of input), scenarios for `plugin.findings`, CLI trust flow. docs/plugins.md. Checked on the test server: before trust the plugin did not run and the report named why (`test-srv/memcached plugin: … not trusted`); `plugin trust` showed the capabilities and digests; after trust it ran with no gap (no memcached there).
-- [ ] **M4.2 Community rule registry** — git-based, pinned, `causewalk rules add <repo>`; trust/signing model decided.
+- [x] **M4.2 Community rule registry** — git-based, pinned, `causewalk rules add <repo>`; trust/signing model decided.
+  - Decided: Causewalk never fetches (the user clones; no new network destination) and trust is a content digest plus review; signatures are a `TODO(design)` (ARCHITECTURE §15). `causewalk rules add PATH [--name]` validates `rules/**/*.yaml`, shows the rules and every command their steps show, asks, and records path, git commit (read from `.git`), repository digest and per-rule digests. Each file is hashed and parsed from the same bytes. A changed, missing or invalid repository is not loaded and is a gap on every diagnosed target (CLI and MCP); `rules trust NAME` shows added/changed/removed rules. IDs used by built-in rules or another repository are refused. Findings carry `origin` (`community:NAME`, also `plugin:NAME`), shown in text, Markdown, JSON and `rules list`.
+  - Tests: `internal/rulerepo` (digest, git commit from packed refs, symlinks, size, duplicates, changes), CLI lifecycle (add → diagnose with origin → change → not loaded with gap → trust → remove, clashes). docs/rule-repos.md. Checked on the test server: a one-rule repository was added after review; its info findings were counted ("38 findings below warning not shown"); after editing the rule the repository was not loaded and the report named why under "Not checked"; `rules trust` showed `changed: demo.container-running` and trusted it again.
 - [ ] **M4.3 Kubernetes integration** — pods, deployments, events, CrashLoopBackOff, image pull errors, probes.
 - [ ] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.
 

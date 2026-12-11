@@ -645,7 +645,18 @@ A plugin is a separate program that adds checks for a technology Causewalk does 
 - `internal/plugin`: manifest parsing, the plugin directory scan, trust checks, the JSON-RPC client, the broker that answers `host.*` with the target's `connection.Conn`, the `discovery.Provider` + `Enricher` adapter, and the `plugin.findings` detector.
 - `examples/plugins/memcached`: a working plugin, used by the integration test that builds it and runs it through the host.
 
-Future: community rule registry (M4.2): git repository of YAML rules, pinned by commit, optionally signed.
+### Community rule repositories (M4.2)
+
+A rule repository is a directory of YAML rules, usually a git clone, with the rules under `rules/` (any depth, `*.yaml`/`*.yml`, the format of §7.1). Rules are data, not code, but their suggested steps show commands to the user, so they are trusted like plugins:
+
+- **Causewalk never fetches.** The user clones or updates the repository (`git clone`, `git pull`); `causewalk rules add PATH [--name NAME]` registers it. No new network destination (invariant §2.8).
+- **Pinned by content.** `rules add` parses every rule (strict, as for built-in rules), shows the rules, their severities and every command their steps show, asks for confirmation, and records in the user config (`rule_repos:`) the path, the git commit (read from `.git`, informational), a digest over all rule files, and each rule's file digest. Each file is read once, then hashed and parsed from the same bytes, so what was checked is what is loaded.
+- **Re-checked on every run.** A repository whose rule files changed, moved or disappeared is not loaded until `causewalk rules trust NAME`, which shows the rules added, removed and changed since the last trust. Every report then has a "Not checked" line per target (provider `rules`, check `rule-repo`) saying so; the MCP server behaves the same.
+- **No shadowing.** A rule ID that a built-in rule or detector, or an already registered repository, uses makes the whole repository refuse to load (and `rules add` fail): a community rule can never replace a built-in one.
+- **Visible origin.** Findings carry `origin` (`community:NAME`, and `plugin:NAME` for plugin findings; empty for built-in rules), shown next to the title in text and Markdown, and in `rules list`.
+- `// TODO(design)`: signatures (e.g. `ssh-keygen -Y` over the digest) and running a repository's own scenarios before trusting it.
+
+Code: `internal/rulerepo` (read, digest, compare with the trusted record), `cli` (`rules add|trust|remove`, loading trusted repositories into the diagnostics engine in `prepare`).
 
 ## 16. Architecture decisions (ADR log)
 

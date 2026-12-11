@@ -35,6 +35,9 @@ type Engine struct {
 	// open opens a connection to a target; replaceable in tests.
 	open func(ctx context.Context, t model.Target) (connection.Conn, error)
 	ssh  connection.SSHOptions
+	// ruleIssues explain rule repositories that were not loaded; every
+	// diagnosed target gets them as gaps.
+	ruleIssues []string
 }
 
 // Option configures an Engine.
@@ -48,6 +51,10 @@ func WithSettings(s model.Settings) Option { return func(e *Engine) { e.settings
 
 // WithDiagnostics sets the rule engine used by Diagnose.
 func WithDiagnostics(d *diagnostics.Engine) Option { return func(e *Engine) { e.diag = d } }
+
+// WithRuleIssues reports rule repositories that could not be loaded as a
+// gap on every diagnosed target: missing rules can hide findings.
+func WithRuleIssues(issues []string) Option { return func(e *Engine) { e.ruleIssues = issues } }
 
 // WithSSH sets how SSH targets are reached (local ~/.ssh, host key policy).
 func WithSSH(o connection.SSHOptions) Option { return func(e *Engine) { e.ssh = o } }
@@ -168,6 +175,11 @@ func (e *Engine) Diagnose(ctx context.Context, req ScanRequest) (model.Report, e
 	// Weak edges are never used for diagnosis: correlation ignores them anyway.
 	e.inferEdges(&r, graph.Options{})
 	r.Findings = e.diag.Diagnose(diagnostics.Input{Services: r.Services, Observations: r.Observations, Edges: r.Edges})
+	for _, t := range r.Targets {
+		for _, issue := range e.ruleIssues {
+			r.Gaps = append(r.Gaps, model.CapabilityGap{Target: t, Provider: "rules", Check: "rule-repo", Reason: issue})
+		}
+	}
 	if e.settings.RedactSecrets {
 		redactDerived(&r)
 	}

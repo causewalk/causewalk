@@ -197,6 +197,17 @@ func (d deps) prepare(f *collectFlags) (*engine.Engine, engine.ScanRequest, func
 		}
 		opts = append(opts, engine.WithSSH(connection.SSHOptions{Env: env, AcceptNewHost: f.acceptNew}))
 	}
+	community, issues, err := d.communityRules()
+	if err != nil {
+		return nil, engine.ScanRequest{}, nil, err
+	}
+	if len(community) > 0 || len(issues) > 0 {
+		diag, err := diagnosticsWith(community)
+		if err != nil {
+			return nil, engine.ScanRequest{}, nil, err
+		}
+		opts = append(opts, engine.WithDiagnostics(diag), engine.WithRuleIssues(issues))
+	}
 	ps, closeAll, err := d.providers()
 	if err != nil {
 		return nil, engine.ScanRequest{}, nil, err

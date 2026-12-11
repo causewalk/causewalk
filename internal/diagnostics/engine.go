@@ -234,6 +234,7 @@ func (r *Rule) evaluate(svc model.Service, snap *Snapshot) (model.Finding, bool)
 		Evidence:       evidence,
 		Recommendation: FillSteps(r.Recommendation, svc),
 		Verification:   FillSteps(r.Verification, svc),
+		Origin:         r.Origin,
 	}, true
 }
 

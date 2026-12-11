@@ -224,6 +224,9 @@ func mdFinding(p *printer, f model.Finding, svcs map[model.ServiceID]model.Servi
 	p.line("#### %s · %s", strings.ToUpper(string(f.Severity)), mdText(f.Title))
 	p.line("")
 	p.line("- **Confidence:** %s", f.Confidence)
+	if f.Origin != "" {
+		p.line("- **Rule from:** %s", mdCode(f.Origin))
+	}
 	for _, id := range f.Services {
 		p.line("- **Service:** %s", mdText(svcLabel(id, svcs)))
 	}

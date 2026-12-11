@@ -108,7 +108,11 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 
 func findingBlock(p *printer, f model.Finding, svcs map[model.ServiceID]model.Service, all []model.Finding, opt DiagnoseOptions, root bool) {
 	st, now := opt.Style, opt.Now
-	p.line("%s · %s   %s", st.severity(f.Severity), st.bold(f.Title), st.dim("(confidence "+string(f.Confidence)+")"))
+	meta := "(confidence " + string(f.Confidence)
+	if f.Origin != "" {
+		meta += ", rule from " + f.Origin
+	}
+	p.line("%s · %s   %s", st.severity(f.Severity), st.bold(f.Title), st.dim(meta+")"))
 	for _, id := range f.Services {
 		p.line("  Service:   %s", svcLabel(id, svcs))
 	}

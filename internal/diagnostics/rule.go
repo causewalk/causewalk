@@ -31,6 +31,9 @@ type Rule struct {
 
 	// Source is where the rule was loaded from ("builtin:redis/aof-corruption.yaml").
 	Source string `yaml:"-"`
+	// Origin labels findings of rules that are not built in, e.g.
+	// "community:acme" (see model.Finding.Origin); empty for built-in rules.
+	Origin string `yaml:"-"`
 	// Raw is the original YAML, for `rules show`.
 	Raw []byte `yaml:"-"`
 }
