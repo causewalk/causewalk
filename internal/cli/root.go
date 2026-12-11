@@ -42,7 +42,7 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 			"Causewalk discovers your infrastructure, understands how services depend on\n" +
 			"each other and finds the root cause when something breaks.\n\n" +
 			"It is local-first, agentless and read-only.\n\n" +
-			"Exit codes: 0 ok · 1 findings at or above --fail-on (diagnose) · 2 usage error ·\n" +
+			"Exit codes: 0 ok · 1 findings at or above --fail-on (diagnose, verify) · 2 usage error ·\n" +
 			"3 could not connect to any target · 4 internal error. See docs/output.md.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -60,7 +60,7 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root.SetErr(errOut)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 
-	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d), newTUICmd(d), newGraphCmd(d), newSnapshotCmd(d), newDiffCmd(d), newMCPCmd(d), newSecretCmd(d), newServiceCmd(d))
+	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d), newTUICmd(d), newGraphCmd(d), newSnapshotCmd(d), newDiffCmd(d), newMCPCmd(d), newSecretCmd(d), newServiceCmd(d), newVerifyCmd(d))
 	return root
 }
 

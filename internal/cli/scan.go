@@ -56,6 +56,9 @@ type deps struct {
 	// secrets is the OS keyring for database passwords; nil in tests, which
 	// also leaves the postgres and redis providers out.
 	secrets connection.Secrets
+	// wait and clock pace verify; nil means a real timer and time.Now.
+	wait  func(context.Context, time.Duration) error
+	clock func() time.Time
 }
 
 func defaultDeps() deps {

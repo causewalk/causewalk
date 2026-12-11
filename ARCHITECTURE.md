@@ -437,7 +437,7 @@ Correlation never deletes findings; it annotates them.
 - `snapshot.Compare` is pure (two reports in, `model.Diff` out). `diff A` without B scans now (defaulting to A's environment or targets) and compares; `--exit-code` exits 1 on changes.
 - Output: text, JSON (`model.Diff`, own `schema_version`), Markdown.
 
-`verify`: poll `Scan` + `Diagnose` until all services healthy and no finding ≥ threshold, or timeout → exit 1 with the report.
+`verify` (`engine.Verify`): run `Diagnose` in rounds until no container is pending (`created`, `restarting`, health `starting`; `engine.Pending`) and no finding is ≥ `--fail-on`, or until the timeout → exit 1 with the last report. Failed states are not "pending": they are findings. The timeout uses its own clock and pause function (`VerifyOptions.Clock`/`Wait`), so tests advance time without sleeping while reports keep a fixed clock. See [docs/ci.md](docs/ci.md).
 
 ## 9. Security (`internal/security`)
 
@@ -474,7 +474,7 @@ causewalk target    add|list|remove|import docker-contexts
 causewalk service   add|list|remove
 causewalk snapshot  create|list|show|delete
 causewalk diff      A B
-causewalk verify    [--timeout 180s]
+causewalk verify    [...]       [--timeout 3m] [--interval 10s] [--fail-on error] [--since 5m] [-q] [-o text|json]
 causewalk rules     list|show|validate PATH
 causewalk secret    set|delete NAME   # database passwords in the OS keyring
 causewalk mcp       [--config F]   # stdio MCP server for AI agents (docs/mcp.md)
@@ -482,7 +482,7 @@ causewalk tui
 causewalk version
 ```
 
-Exit codes: `0` ok · `1` findings ≥ `--fail-on` (default `critical`) · `2` usage/config error · `3` connection failure on all targets · `4` internal error.
+Exit codes: `0` ok · `1` findings ≥ `--fail-on` (default `critical` for diagnose, `error` for verify, which is a deploy gate; verify also when services have not settled at the timeout) · `2` usage/config error · `3` connection failure on all targets · `4` internal error.
 
 Text output is coloured only on a terminal (`--color auto|always|never`, `NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`); colour is applied by `report.Style` and columns are aligned by visible width. JSON never carries colour. The JSON schema is generated from `internal/model` into `docs/schema/report.schema.json` and guarded by a drift test. Both are described for users in [docs/output.md](docs/output.md).
 

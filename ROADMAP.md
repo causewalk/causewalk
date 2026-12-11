@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **22 / 31 milestones**
+Progress: **23 / 31 milestones**
 
 ---
 
@@ -135,7 +135,8 @@ Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
   - `redis` provider (Enricher over docker's `redis`/`valkey` containers) with an own read-only RESP2 client sending only `AUTH`/`INFO`/`ACL LOG 32` (ADR-010); no-password by default, `redis:` entries with `keyring://` passwords and ACL users otherwise. `redis.status` observation; detectors `maxmemory-reached`, `persistence-failing`, `auth-failures` and the log rule `app.redis-auth-failed`, each with positive and negative scenarios; provider tested against an in-process RESP fake. Shared endpoint helpers moved to `discovery` (postgres uses them too). Docs: [docs/redis.md](docs/redis.md). Verified 2026-12-10 on the test server over SSH: an unauthenticated Redis 7.2 was read (memory, persistence, empty ACL LOG auth entries) and two password-protected ones were reported as gaps. That run found and fixed two bugs: SSH `direct-tcpip` channels reject deadlines (now emulated in `connection`), and a gap text was garbled by redaction (gap texts are now checked against it).
 - [x] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.
   - Declared services (kind `endpoint`) on saved targets, `local` or `causewalk.yaml`; provider `endpoint` checks TCP or one unauthenticated GET through the target connection; postgres/redis measure declared servers at their address. Detectors `endpoint.unreachable`, `endpoint.http-unhealthy`. Verified 2026-12-11 on the test server over SSH: a closed port was reported as unreachable, and an HTTPS health URL behind the host's nginx was caught answering 502 Bad Gateway. That run normalised SSH dial errors (`ssh: rejected: connect failed ("Connection refused")`) and added proxy-specific advice for 502/504.
-- [ ] **M3.5 CI/CD verification** — `causewalk verify --timeout`, `--fail-on`, GitHub Actions example.
+- [x] **M3.5 CI/CD verification** — `causewalk verify --timeout`, `--fail-on`, GitHub Actions example.
+  - `engine.Verify` diagnoses in rounds until no container is created/restarting/health starting and no finding ≥ `--fail-on` (default `error`), or the timeout; progress on stderr, last report on stdout (`-o json`); `--since` defaults to 5m. Example workflow in docs/ci.md. Verified against the test server: default gate failed at the 30s timeout on a persistent HTTP 502 (exit 1) after waiting out a created container; `--fail-on critical` passed in round 2 (exit 0).
 - [ ] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
 
 **Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only Causewalk tools on the Redis-AOF scenario.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -392,4 +393,15 @@ func (d *Daemon) serveArchive(w http.ResponseWriter, id, dir string) {
 		_, _ = tw.Write([]byte(body))
 	}
 	_ = tw.Close()
+}
+
+// Replace swaps a container registered with Add for f (same ID), so tests
+// can change its state between scans.
+func (d *Daemon) Replace(f Fixture) {
+	id := f.ID + strings.Repeat("0", 64-len(f.ID))
+	d.mu.Lock()
+	d.list = slices.DeleteFunc(d.list, func(s map[string]any) bool { return s["Id"] == id })
+	delete(d.inspect, id)
+	d.mu.Unlock()
+	d.Add(f)
 }
