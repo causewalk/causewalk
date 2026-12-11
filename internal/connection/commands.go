@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -45,7 +46,25 @@ const (
 	// network namespace. Args: PIDs, validated as integers; each expands to
 	// three fixed /proc paths. Used by the docker provider for observed edges.
 	CmdProcNetTCP CommandID = "linux.proc-net-tcp"
+
+	// Kubernetes (provider kubernetes). Only `kubectl get` and `kubectl logs`,
+	// always with an explicit --context. Args: context, then namespace, pod,
+	// container and small integers, each validated.
+	//
+	// CmdKubeGet lists the resources the provider reads in all namespaces;
+	// CmdKubeGetNamespace in one. Args: context [, namespace].
+	CmdKubeGet          CommandID = "kube.get"
+	CmdKubeGetNamespace CommandID = "kube.get-ns"
+	// CmdKubeLogs reads a container's recent log lines. Args: context,
+	// namespace, pod, container, window seconds, max lines.
+	CmdKubeLogs CommandID = "kube.logs"
+	// CmdKubeLogsPrevious reads the end of the previous instance of a
+	// restarted container. Args: context, namespace, pod, container, max lines.
+	CmdKubeLogsPrevious CommandID = "kube.logs-previous"
 )
+
+// KubeResources are the resource kinds CmdKubeGet returns.
+const KubeResources = "pods,deployments,statefulsets,daemonsets,jobs,services,events"
 
 // MaxPIDsPerCommand bounds the PIDs one CmdProcNetTCP call takes.
 const MaxPIDsPerCommand = 128
@@ -61,12 +80,32 @@ type command struct {
 	each    []string
 	eachArg *regexp.Regexp
 	maxEach int
+	// maxOutput overrides MaxOutput for commands with large, structured output.
+	maxOutput int
+	// kubeEnv passes the user's kubeconfig environment to a local kubectl
+	// (see kubeEnvironment).
+	kubeEnv bool
 }
 
 var (
 	smallInt = regexp.MustCompile(`^[0-9]{1,7}$`)
 	pid      = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+
+	// KubeContextPattern matches kubeconfig context names (EKS ARNs, GKE
+	// names, user@cluster) but not anything starting with "-".
+	KubeContextPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+=-]{0,252}$`)
+	// KubeLabelPattern is a DNS label: namespaces, container names.
+	KubeLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	// kubeSubdomain is a DNS subdomain: pod names.
+	kubeSubdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
 )
+
+// kubeMaxOutput caps `kubectl get` output: a cluster's JSON is large.
+const kubeMaxOutput = 32 << 20
+
+func kubectl(args ...string) []string {
+	return append([]string{"kubectl", "--context={0}", "--request-timeout=20s"}, args...)
+}
 
 var commands = map[CommandID]command{
 	CmdDockerDialStdio: {argv: []string{"docker", "system", "dial-stdio"}},
@@ -94,6 +133,63 @@ var commands = map[CommandID]command{
 		eachArg: pid,
 		maxEach: MaxPIDsPerCommand,
 	},
+
+	CmdKubeGet: {
+		argv:      kubectl("get", KubeResources, "--all-namespaces", "-o", "json"),
+		args:      []*regexp.Regexp{KubeContextPattern},
+		maxOutput: kubeMaxOutput, kubeEnv: true,
+	},
+	CmdKubeGetNamespace: {
+		argv:      kubectl("get", KubeResources, "--namespace={1}", "-o", "json"),
+		args:      []*regexp.Regexp{KubeContextPattern, KubeLabelPattern},
+		maxOutput: kubeMaxOutput, kubeEnv: true,
+	},
+	CmdKubeLogs: {
+		argv:    kubectl("--namespace={1}", "logs", "{2}", "--container={3}", "--timestamps", "--since={4}s", "--tail={5}"),
+		args:    []*regexp.Regexp{KubeContextPattern, KubeLabelPattern, kubeSubdomain, KubeLabelPattern, smallInt, smallInt},
+		kubeEnv: true,
+	},
+	CmdKubeLogsPrevious: {
+		argv:    kubectl("--namespace={1}", "logs", "{2}", "--container={3}", "--timestamps", "--previous", "--tail={4}"),
+		args:    []*regexp.Regexp{KubeContextPattern, KubeLabelPattern, kubeSubdomain, KubeLabelPattern, smallInt},
+		kubeEnv: true,
+	},
+}
+
+// outputCap is the stdout cap of a command.
+func outputCap(id CommandID) int {
+	if c, ok := commands[id]; ok && c.maxOutput > 0 {
+		return c.maxOutput
+	}
+	return MaxOutput
+}
+
+// kubeEnvNames and kubeEnvPrefixes are the variables a local kubectl gets in
+// addition to PATH and LC_ALL: where the kubeconfig is, and what the
+// credential plugins it names (aws, gke-gcloud-auth-plugin, kubelogin) read.
+// They only reach kubectl, never output (ADR-011).
+var (
+	kubeEnvNames    = []string{"HOME", "USER", "KUBECONFIG", "KUBECACHEDIR"}
+	kubeEnvPrefixes = []string{"AWS_", "AZURE_", "CLOUDSDK_", "GOOGLE_"}
+)
+
+// kubeEnvironment selects the kubectl variables from environ.
+func kubeEnvironment(environ []string) []string {
+	var out []string
+	for _, kv := range environ {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		pass := slices.Contains(kubeEnvNames, k)
+		for _, p := range kubeEnvPrefixes {
+			pass = pass || strings.HasPrefix(k, p)
+		}
+		if pass {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // Allowlisted reports whether id names an allowlisted command.

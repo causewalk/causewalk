@@ -1781,7 +1781,7 @@
     },
     "ServiceID": {
       "description": "ServiceID is a stable identifier: \"<target>/<kind>/<name>\", e.g. \"prod-app/container/kfks-redis-1\".",
-      "pattern": "^[^/]+/(container|systemd|process|endpoint|host)/.+$",
+      "pattern": "^[^/]+/(container|systemd|process|endpoint|host|workload)/.+$",
       "type": "string"
     },
     "ServiceKind": {
@@ -1791,7 +1791,8 @@
         "systemd",
         "process",
         "endpoint",
-        "host"
+        "host",
+        "workload"
       ],
       "type": "string"
     },

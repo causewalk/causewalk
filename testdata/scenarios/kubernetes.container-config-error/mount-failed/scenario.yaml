@@ -1,0 +1,27 @@
+description: A pod stays ContainerCreating because a ConfigMap volume cannot be mounted.
+source: kubectl get -o json field layout of Kubernetes 1.30 (core/v1 Pod, apps/v1, core/v1 Event); messages as printed by the kubelet and scheduler.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop.worker
+    type: unknown
+    kubernetes:
+      context: prod
+      namespace: shop
+      kind: Deployment
+      name: worker
+      window_start: 2026-12-10T08:30:00Z
+      events_since: 2026-12-10T08:30:00Z
+      desired: 1
+      ready: 0
+      available: 0
+      updated: 1
+      pods:
+        - name: worker-7f6d5c4b3-z9x8c
+          phase: Pending
+          ready: false
+          containers:
+            - { name: worker, image: registry.example.com/shop/worker:1.0.2, ready: false, restart_count: 0, state: waiting, reason: ContainerCreating }
+      events:
+        - { at: 2026-12-10T08:58:00Z, type: Warning, reason: FailedMount, object: Pod/worker-7f6d5c4b3-z9x8c, count: 7, message: 'MountVolume.SetUp failed for volume "config" : configmap "worker-config" not found' }
+expect:
+  - { service: shop.worker, severity: error, confidence: high }

@@ -46,6 +46,8 @@ type Target struct {
 	Postgres []PostgresAccess `json:"postgres,omitempty" yaml:"postgres,omitempty"`
 	// Redis says how to log in to the target's Redis services (default: no password).
 	Redis []RedisAccess `json:"redis,omitempty" yaml:"redis,omitempty"`
+	// Kubernetes makes the target a cluster, read with kubectl.
+	Kubernetes *KubernetesAccess `json:"kubernetes,omitempty" yaml:"kubernetes,omitempty"`
 }
 
 // Validate checks the target definition for structural errors.
@@ -75,6 +77,14 @@ func (t Target) Validate() error {
 			return fmt.Errorf("target %s: postgres service %s is listed twice", t.Name, a.Service)
 		}
 		seen[a.Service] = true
+	}
+	if t.Kubernetes != nil {
+		if err := t.Kubernetes.Validate(); err != nil {
+			return fmt.Errorf("target %s: %w", t.Name, err)
+		}
+		if t.Connection.Type == ConnDockerContext {
+			return fmt.Errorf("target %s: kubernetes needs a local or ssh target (kubectl runs there), not a Docker context", t.Name)
+		}
 	}
 	seenRedis := map[string]bool{}
 	for _, a := range t.Redis {

@@ -18,7 +18,7 @@ import (
 )
 
 // ProviderNames are the providers a target may restrict itself to.
-var ProviderNames = []string{"docker", "linux", "postgres", "redis", "endpoint"}
+var ProviderNames = []string{"docker", "linux", "postgres", "redis", "endpoint", "kubernetes"}
 
 // WorkspaceFile is the name of the workspace file, found by walking up from
 // the working directory like .git.
@@ -122,14 +122,15 @@ type rawSettings struct {
 }
 
 type rawTarget struct {
-	Name      string                 `yaml:"name"`
-	SSH       string                 `yaml:"ssh"`
-	Context   string                 `yaml:"context"`
-	Local     bool                   `yaml:"local"`
-	Providers []string               `yaml:"providers"`
-	Postgres  []model.PostgresAccess `yaml:"postgres"`
-	Redis     []model.RedisAccess    `yaml:"redis"`
-	Services  []model.ServiceSpec    `yaml:"services"`
+	Name       string                  `yaml:"name"`
+	SSH        string                  `yaml:"ssh"`
+	Context    string                  `yaml:"context"`
+	Local      bool                    `yaml:"local"`
+	Providers  []string                `yaml:"providers"`
+	Postgres   []model.PostgresAccess  `yaml:"postgres"`
+	Redis      []model.RedisAccess     `yaml:"redis"`
+	Services   []model.ServiceSpec     `yaml:"services"`
+	Kubernetes *model.KubernetesAccess `yaml:"kubernetes"`
 }
 
 // ParseWorkspace parses workspace file content; path is used in errors.
@@ -238,7 +239,7 @@ func parseEntry(n *yaml.Node) (Entry, error) {
 		return e, err
 	}
 	set := 0
-	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres, Redis: rt.Redis, Services: rt.Services}
+	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres, Redis: rt.Redis, Services: rt.Services, Kubernetes: rt.Kubernetes}
 	if rt.SSH != "" {
 		set++
 		t.Connection = model.ConnectionSpec{Type: model.ConnSSH, Host: rt.SSH}

@@ -47,7 +47,7 @@ Times are absolute (`2026-12-09 09:54:00 UTC`), not "6m ago", because the report
 | `schema_version` | Version of the JSON format (currently `1`). Reject versions you do not know. |
 | `causewalk_version`, `generated_at`, `targets` | Run metadata. |
 | `workspace`, `environment` | Set when targets came from `causewalk.yaml` (`--env`, or `-t` naming a workspace target). See [config.md](config.md). |
-| `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it) or `systemd` (a failed unit; the real unit name is in `meta.unit`). |
+| `services` | Discovered services. `id` is `<target>/<kind>/<name>` and stable across runs. `kind` is `container`, `host` (a Linux machine; host-level findings attach to it), `systemd` (a failed unit; the real unit name is in `meta.unit`), `endpoint` (a declared service) or `workload` (a Kubernetes workload, named `<namespace>.<name>`; `meta` has `namespace`, `workload_kind` and `context`). |
 | `edges` | Dependencies (`from` depends on `to`) with `source`, `confidence` and `evidence` (`diagnose` and `graph`). Sources: `user`, `label`, `compose_depends_on`, `nginx_upstream` (high); `env_var`, `tcp_observed` (medium); `network` (low, `graph --weak` only). Several edges between the same pair are all listed. |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |
 | `findings` | Detected problems (`diagnose` only). Sorted most severe first. |
@@ -59,6 +59,7 @@ Observation kinds:
 | `kind` | `data` |
 |---|---|
 | `docker.engine` | Docker daemon: host, context, version, API version, platform. |
+| `k8s.workload` | A Kubernetes workload: kind, desired/ready/available/updated replicas, conditions, pods with container states, restarts, last terminations and memory limits, the window's events, and `dependencies` resolved through Services. Pod logs are `container.logs` of the workload. See [kubernetes.md](kubernetes.md). |
 | `plugin.finding` | A finding an external plugin reports as data (`pkg/sdk` `Finding`); the `plugin.findings` detector turns valid ones into findings with the plugin's rule ID. Plugins' own observations have kinds `NAME.<kind>` and the plugin as provider. See [plugins.md](plugins.md). |
 | `container.state` | State, exit code, restart count/policy, OOM flag, health with failing streak and last probe output, ports, start error. |
 | `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |

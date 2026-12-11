@@ -1,0 +1,28 @@
+description: The liveness probe times out and the kubelet restarts the container.
+source: kubectl get -o json field layout of Kubernetes 1.30 (core/v1 Pod, apps/v1, core/v1 Event); messages as printed by the kubelet and scheduler.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop.api
+    type: spring-boot
+    kubernetes:
+      context: prod
+      namespace: shop
+      kind: Deployment
+      name: api
+      window_start: 2026-12-10T08:30:00Z
+      events_since: 2026-12-10T08:30:00Z
+      desired: 1
+      ready: 0
+      available: 0
+      updated: 1
+      pods:
+        - name: api-7d4b9c6f5-x2x9z
+          phase: Running
+          ready: false
+          containers:
+            - { name: api, image: registry.example.com/shop/api:2.3.0, ready: false, restart_count: 5, state: running, probes: [liveness, readiness] }
+      events:
+        - { at: 2026-12-10T08:58:10Z, type: Warning, reason: Unhealthy, object: Pod/api-7d4b9c6f5-x2x9z, count: 15, message: 'Liveness probe failed: Get "http://10.244.1.17:8080/actuator/health/liveness": context deadline exceeded (Client.Timeout exceeded while awaiting headers)' }
+        - { at: 2026-12-10T08:58:10Z, type: Normal, reason: Killing, object: Pod/api-7d4b9c6f5-x2x9z, count: 5, message: "Container api failed liveness probe, will be restarted" }
+expect:
+  - { service: shop.api, severity: error, confidence: high }

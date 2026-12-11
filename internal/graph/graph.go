@@ -37,6 +37,7 @@ func Infer(svcs []model.Service, obs []model.Observation, opt Options) ([]model.
 	edges, unresolved := InferDeclared(svcs)
 	w := newWorld(svcs, obs)
 	edges = append(edges, w.references()...)
+	edges = append(edges, workloadDependencies(w.byID, obs)...)
 	edges = append(edges, w.observed()...)
 	if opt.Weak {
 		edges = append(edges, w.shared(edges)...)
@@ -347,4 +348,31 @@ func hostPortText(host string, port uint16) string {
 		return host
 	}
 	return net.JoinHostPort(host, strconv.Itoa(int(port)))
+}
+
+// workloadDependencies turns the Kubernetes provider's resolved env
+// references (k8s.workload dependencies) into edges.
+func workloadDependencies(byID map[model.ServiceID]model.Service, obs []model.Observation) []model.Edge {
+	var out []model.Edge
+	for _, o := range obs {
+		if o.Kind != model.ObsK8sWorkload {
+			continue
+		}
+		from, ok := byID[o.Service]
+		if !ok {
+			continue
+		}
+		var w model.K8sWorkload
+		if o.Decode(&w) != nil {
+			continue
+		}
+		for _, d := range w.Dependencies {
+			if _, ok := byID[d.To]; !ok || d.To == from.ID {
+				continue
+			}
+			out = append(out, model.Edge{From: from.ID, To: d.To, Source: model.EdgeFromEnvVar, Confidence: model.EdgeFromEnvVar.DefaultConfidence(),
+				Evidence: fmt.Sprintf("%s %s points at %s (Service %s)", from.Name, d.Where, hostPortText(d.Host, d.Port), d.Via)})
+		}
+	}
+	return out
 }

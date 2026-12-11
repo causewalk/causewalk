@@ -15,6 +15,7 @@ import (
 	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
+	"github.com/causewalk/causewalk/internal/providers/kubernetes"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/providers/redis"
@@ -36,7 +37,7 @@ func diagnosticsWith(extra []*diagnostics.Rule) (*diagnostics.Engine, error) {
 }
 
 func builtinDetectors() []diagnostics.Detector {
-	return slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())
+	return slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), kubernetes.Detectors(), plugin.Detectors())
 }
 
 func newRulesCmd(d deps) *cobra.Command {

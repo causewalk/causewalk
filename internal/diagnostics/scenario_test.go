@@ -19,6 +19,7 @@ import (
 	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
+	"github.com/causewalk/causewalk/internal/providers/kubernetes"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/providers/redis"
@@ -66,6 +67,9 @@ type scenarioSvc struct {
 	Redis map[string]any `yaml:"redis"`
 	// Endpoint is an endpoint.check payload (public JSON field names).
 	Endpoint map[string]any `yaml:"endpoint"`
+	// Kubernetes is a k8s.workload payload (public JSON field names); it
+	// makes the service a workload (kind workload) unless kind is set.
+	Kubernetes map[string]any `yaml:"kubernetes"`
 	// PluginFindings are plugin.finding observations of external plugins
 	// (payload: sdk.Finding, public JSON field names).
 	PluginFindings []struct {
@@ -140,6 +144,8 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 		kind, src := model.KindContainer, model.TypeFromImage
 		if s.Kind != "" {
 			kind, src = model.ServiceKind(s.Kind), model.TypeFromUser
+		} else if s.Kubernetes != nil {
+			kind = model.KindWorkload
 		}
 		id := model.MustServiceID(target, kind, s.Name)
 		in.Services = append(in.Services, model.Service{
@@ -150,6 +156,15 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			var f sdk.Finding
 			strictPayload(t, s.Name, pf.Finding, &f)
 			o, err := model.NewObservation(target, pf.Provider, model.ObsPluginFinding, id, sc.CollectedAt, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Observations = append(in.Observations, o)
+		}
+		if s.Kubernetes != nil {
+			var w model.K8sWorkload
+			strictPayload(t, s.Name, s.Kubernetes, &w)
+			o, err := model.NewObservation(target, "kubernetes", model.ObsK8sWorkload, id, sc.CollectedAt, w)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,7 +271,7 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			in.Observations = append(in.Observations, o)
 		}
 	}
-	in.Edges, _ = graph.InferDeclared(in.Services)
+	in.Edges, _ = graph.Infer(in.Services, in.Observations, graph.Options{})
 	return in
 }
 
@@ -299,7 +314,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())...)
+	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), kubernetes.Detectors(), plugin.Detectors())...)
 	if err != nil {
 		t.Fatal(err)
 	}

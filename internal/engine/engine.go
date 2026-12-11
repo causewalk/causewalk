@@ -421,9 +421,11 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.C
 	return res
 }
 
+// providerEnabled: a target's providers list, or all providers; a
+// Kubernetes target without a list is a cluster and runs only kubernetes.
 func providerEnabled(t model.Target, name string) bool {
 	if len(t.Providers) == 0 {
-		return true
+		return t.Kubernetes == nil || name == "kubernetes"
 	}
 	for _, p := range t.Providers {
 		if p == name {

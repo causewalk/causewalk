@@ -1,0 +1,61 @@
+description: >
+  In Kubernetes, the postgres StatefulSet is OOMKilled and crash-loops. The api
+  Deployment (DATABASE_URL → Service postgres) fails its readiness probe and
+  has no available replica. The OOM kill is the only root cause; api is impact.
+source: kubectl get -o json layout of Kubernetes 1.30; PostgreSQL 16 and Spring Boot 3.3 log lines.
+collected_at: 2026-12-10T09:00:00Z
+services:
+  - name: shop.postgres
+    type: postgres
+    kubernetes:
+      context: prod
+      namespace: shop
+      kind: StatefulSet
+      name: postgres
+      window_start: 2026-12-10T08:30:00Z
+      events_since: 2026-12-10T08:30:00Z
+      desired: 1
+      ready: 0
+      available: 0
+      updated: 1
+      pods:
+        - name: postgres-0
+          phase: Running
+          ready: false
+          containers:
+            - name: postgres
+              image: postgres:16.4
+              ready: false
+              restart_count: 6
+              memory_limit: 256Mi
+              state: waiting
+              reason: CrashLoopBackOff
+              last_terminated: { reason: OOMKilled, exit_code: 137, finished_at: 2026-12-10T08:56:40Z }
+  - name: shop.api
+    type: spring-boot
+    kubernetes:
+      context: prod
+      namespace: shop
+      kind: Deployment
+      name: api
+      window_start: 2026-12-10T08:30:00Z
+      events_since: 2026-12-10T08:30:00Z
+      desired: 2
+      ready: 0
+      available: 0
+      updated: 2
+      pods:
+        - name: api-7d4b9c6f5-x2x9z
+          phase: Running
+          ready: false
+          containers:
+            - { name: api, image: registry.example.com/shop/api:2.3.0, ready: false, restart_count: 0, state: running, probes: [readiness] }
+      events:
+        - { at: 2026-12-10T08:59:30Z, type: Warning, reason: Unhealthy, object: Pod/api-7d4b9c6f5-x2x9z, count: 30, message: 'Readiness probe failed: HTTP probe failed with statuscode: 503' }
+      dependencies:
+        - { to: scenario/workload/shop.postgres, where: env DATABASE_URL of container api, host: postgres, port: 5432, via: shop/postgres }
+    logs:
+      - { at: -2m, text: "2026-12-10T08:58:00.120Z  WARN 1 --- [nio-8080-exec-3] o.h.engine.jdbc.spi.SqlExceptionHelper   : SQL Error: 0, SQLState: 08001" }
+      - { at: -2m, text: "org.postgresql.util.PSQLException: Connection to postgres:5432 refused. Check that the hostname and port are correct and that the postmaster is accepting TCP/IP connections." }
+root_causes:
+  - { rule: kubernetes.oom-killed, service: shop.postgres, impacts: [shop.api] }

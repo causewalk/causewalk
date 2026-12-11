@@ -40,7 +40,7 @@ environments:
         ssh: deploy@10.0.0.5     # user@host[:port] or an ~/.ssh/config alias
       - name: prod-db
         ssh: prod-db
-        providers: [linux]       # optional: only these providers (docker, linux, postgres, redis, endpoint)
+        providers: [linux]       # optional: only these providers (docker, linux, postgres, redis, endpoint, kubernetes)
       - prod-cache               # just a name: a saved target, an ~/.ssh/config alias or user@host
   development:
     targets:
@@ -62,6 +62,8 @@ causewalk diagnose -t prod-db          # one target of the workspace
 ```
 
 A target can also say how to log in to its PostgreSQL containers (`postgres:` with `service`, `user`, `password: keyring://NAME`, …), in `causewalk.yaml` or in a saved target in `config.yaml`. See [postgres.md](postgres.md). Redis passwords work the same way with `redis:` entries ([redis.md](redis.md)).
+
+A target with `kubernetes: {context: NAME, namespaces: [...]}` is a Kubernetes cluster read with kubectl where the target runs commands (`local: true` or `ssh:`); `causewalk target add NAME --kube-context NAME` saves one. See [kubernetes.md](kubernetes.md).
 
 Services Causewalk cannot discover (PostgreSQL or Redis installed on the host, HTTP health URLs) go in a target's `services:` list, or are added with `causewalk service add`, which also accepts `-t local` for this machine. See [services.md](services.md).
 

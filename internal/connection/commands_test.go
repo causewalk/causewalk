@@ -36,6 +36,47 @@ func TestCommandArgv(t *testing.T) {
 	}
 }
 
+func TestKubeArgv(t *testing.T) {
+	t.Parallel()
+	argv, err := CommandArgv(CmdKubeGetNamespace, "arn:aws:eks:eu-west-1:123456789012:cluster/prod", "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "kubectl --context=arn:aws:eks:eu-west-1:123456789012:cluster/prod --request-timeout=20s get " + KubeResources + " --namespace=shop -o json"
+	if got := strings.Join(argv, " "); got != want {
+		t.Errorf("argv %q\nwant %q", got, want)
+	}
+	argv, err = CommandArgv(CmdKubeLogsPrevious, "gke_proj_europe-west1_main", "shop", "api-7d4b9c-x2x9z", "api", "200")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(argv, " "); !strings.Contains(got, "--namespace=shop logs api-7d4b9c-x2x9z --container=api --timestamps --previous --tail=200") {
+		t.Errorf("argv %q", got)
+	}
+	for _, bad := range [][]string{
+		{"-x", "shop"}, {"prod", "Shop"}, {"prod", "shop;id"}, {"prod", "--all-namespaces"}, {"prod", ""},
+	} {
+		if _, err := CommandArgv(CmdKubeGetNamespace, bad...); err == nil {
+			t.Errorf("args %q accepted", bad)
+		}
+	}
+	for _, bad := range [][]string{
+		{"prod", "shop", "-p", "api", "200"}, {"prod", "shop", "api", "--previous", "200"}, {"prod", "shop", "api", "api", "x"},
+	} {
+		if _, err := CommandArgv(CmdKubeLogsPrevious, bad...); err == nil {
+			t.Errorf("args %q accepted", bad)
+		}
+	}
+}
+
+func TestKubeEnvironment(t *testing.T) {
+	t.Parallel()
+	got := kubeEnvironment([]string{"HOME=/h", "KUBECONFIG=/k", "AWS_PROFILE=prod", "GITHUB_TOKEN=x", "SSH_AUTH_SOCK=/s", "PATHX=1"})
+	if strings.Join(got, ",") != "HOME=/h,KUBECONFIG=/k,AWS_PROFILE=prod" {
+		t.Errorf("env %v", got)
+	}
+}
+
 func TestProcNetTCPArgv(t *testing.T) {
 	t.Parallel()
 	argv, err := CommandArgv(CmdProcNetTCP, "412", "9001")
@@ -64,7 +105,7 @@ func TestProcNetTCPArgv(t *testing.T) {
 func TestAllowlistOnlyReadOnlyPrograms(t *testing.T) {
 	t.Parallel()
 	readOnly := map[string]bool{"docker": true, "uname": true, "cat": true, "nproc": true, "grep": true,
-		"df": true, "ss": true, "systemctl": true, "journalctl": true}
+		"df": true, "ss": true, "systemctl": true, "journalctl": true, "kubectl": true}
 	for id, c := range commands {
 		if !readOnly[c.argv[0]] {
 			t.Errorf("%s runs %q, which is not on the read-only list", id, c.argv[0])
@@ -74,6 +115,20 @@ func TestAllowlistOnlyReadOnlyPrograms(t *testing.T) {
 		}
 		if c.argv[0] == "systemctl" && c.argv[1] != "list-units" {
 			t.Errorf("%s: only `systemctl list-units` is allowed", id)
+		}
+		if c.argv[0] == "kubectl" {
+			verbs := 0
+			for _, w := range c.argv[1:] {
+				if !strings.HasPrefix(w, "-") {
+					verbs++
+					if verbs == 1 && w != "get" && w != "logs" {
+						t.Errorf("%s: only `kubectl get` and `kubectl logs` are allowed, not %q", id, w)
+					}
+				}
+			}
+			if c.argv[1] != "--context={0}" {
+				t.Errorf("%s: kubectl must name the context explicitly", id)
+			}
 		}
 	}
 }

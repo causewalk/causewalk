@@ -26,7 +26,10 @@ func (l *Local) Run(ctx context.Context, id CommandID, args ...string) (Result, 
 	}
 	cmd := exec.CommandContext(ctx, path, argv[1:]...) //nolint:gosec // argv comes from the allowlist
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), localeEnv}
-	stdout := &cappedWriter{max: MaxOutput}
+	if commands[id].kubeEnv {
+		cmd.Env = append(cmd.Env, kubeEnvironment(os.Environ())...)
+	}
+	stdout := &cappedWriter{max: outputCap(id)}
 	stderr := &cappedWriter{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err = cmd.Run()
@@ -57,7 +60,7 @@ func (s *SSH) Run(ctx context.Context, id CommandID, args ...string) (Result, er
 		return Result{}, fmt.Errorf("open session: %w", err)
 	}
 	defer func() { _ = sess.Close() }()
-	stdout := &cappedWriter{max: MaxOutput}
+	stdout := &cappedWriter{max: outputCap(id)}
 	stderr := &cappedWriter{max: 64 << 10}
 	sess.Stdout, sess.Stderr = stdout, stderr
 

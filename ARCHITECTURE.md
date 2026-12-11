@@ -197,11 +197,15 @@ Remote commands are defined in one place (`internal/connection/commands.go`) as 
 | `linux.units-failed` | `systemctl list-units --state=failed --no-legend --plain --no-pager` |
 | `linux.journal-errors` | `journalctl --no-pager -p err -o json --since=-{0}s --lines={1}`; both arguments must be 1–7 digits |
 | `linux.proc-net-tcp` | `grep -H "" /proc/<pid>/cgroup /proc/<pid>/net/tcp /proc/<pid>/net/tcp6` per PID (1–128 PIDs, each `^[1-9][0-9]{0,8}$`); observed TCP edges |
+| `kube.get`, `kube.get-ns` | `kubectl --context={0} --request-timeout=20s get pods,deployments,statefulsets,daemonsets,jobs,services,events -o json` with `--all-namespaces` or `--namespace={1}`; context `^[A-Za-z0-9][A-Za-z0-9._:/@+=-]{0,252}$`, namespace a DNS label; output cap 32 MiB |
+| `kube.logs`, `kube.logs-previous` | `kubectl --context={0} --request-timeout=20s --namespace={1} logs {2} --container={3} --timestamps` with `--since={4}s --tail={5}`, or `--previous --tail={4}`; pod a DNS subdomain, container a DNS label |
 | planned | `ip -j route`, `getent hosts <name>` |
 
 Arguments are substituted only into `{n}` placeholders and must match a per-argument pattern. Locally argv is executed without a shell; over SSH every word is single-quoted and prefixed with `env LC_ALL=C` so output does not depend on the target's locale. Exit status 127 over SSH means the program is missing (`ErrCommandNotFound` → capability gap). A test keeps the set of programs to read-only tools.
 
 Adding a command requires review (see AGENTS.md). MCP can never pass a free-form command.
+
+`kubectl` is the only command that gets more of the user's environment: locally it also receives `HOME`, `USER`, `KUBECONFIG` and the variables kubeconfig credential plugins read (`AWS_*`, `AZURE_*`, `CLOUDSDK_*`, `GOOGLE_*`), so authentication works as in the user's shell (ADR-011). Other commands still get only `PATH` and `LC_ALL=C`.
 
 ## 4. Providers (`internal/providers/*`)
 
@@ -251,7 +255,19 @@ type Detector interface {                                                    // 
 | `postgres` (v0.3, M3.2) | — (Enricher over docker's `postgres` containers; native endpoints in M3.4) | `postgres.status`: settings, connections by state and top clients, blocked/blocking and long sessions (`pg_stat_activity`, `pg_blocking_pids`), replication (`pg_stat_replication` / `pg_stat_wal_receiver`) | — | connections near limit, long-running query, idle in transaction, lock wait, replication lag |
 | `endpoint` (v0.3, M3.4) | services declared on a target (`causewalk service add`, `services:`), kind `endpoint` | `endpoint.check`: TCP connect (postgres, redis) or one unauthenticated `GET` without redirects (http) through the target's dialer; status, latency, first 300 characters of a text body | — | unreachable, HTTP unhealthy; the `postgres` and `redis` enrichers then measure declared servers of their type at the declared address |
 | `redis` (v0.3, M3.3) | — (Enricher over docker's `redis`/`valkey` containers) | `redis.status` from `INFO` and `ACL LOG` (own read-only RESP client, ADR-010) | — | maxmemory reached, persistence failing, auth failures (plus the log rule `app.redis-auth-failed` on clients) |
+| `kubernetes` (v0.4, M4.3) | workloads of a configured kube context (kind `workload`: Deployment, StatefulSet, DaemonSet, Job, bare Pod), type from the first container's image | `k8s.workload` (replicas, conditions, pods with container states, restarts, last termination, memory limit, events of the workload and its pods), `container.logs` of up to 2 pods per workload (current window; previous instance of restarted containers) | env vars → Kubernetes Service → selected workloads (resolved in the provider, turned into edges by `graph.Infer`) | crash loop, image pull failed, container config error, OOMKilled, probe failing, unschedulable, replicas unavailable; the built-in log rules also run on pod logs |
 | `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |
+
+### Kubernetes (M4.3)
+
+A target with a `kubernetes:` entry (`context`, required, and optional `namespaces`) is a cluster: without an explicit `providers:` list only the `kubernetes` provider runs on it, through the target's executor, so kubectl runs on this machine (`local: true`) or on an SSH host with its kubeconfig. The context is always passed explicitly; the kubeconfig's current context is never used, so switching contexts in a shell cannot redirect a scan to another cluster.
+
+- **One `get`** per namespace (or one for all namespaces) returns pods, deployments, statefulsets, daemonsets, jobs, services and events. Pods are grouped into workloads by owner (ReplicaSet → Deployment via the `pod-template-hash` label; no ReplicaSet listing needed). Succeeded pods are ignored. A workload's service ID is `<target>/workload/<namespace>.<name>`.
+- **Events** of the window (`lastTimestamp`/`eventTime`) are attached to the workload owning the involved object. The API server keeps events for about an hour by default; older history comes from container `restartCount` and `lastState`, not events.
+- **Logs** are fetched for up to 2 pods per workload (problem pods first) and at most 40 containers per target, as `container.logs`, so log rules written for containers (Redis AOF, PostgreSQL, Spring, app connection errors) apply to workloads unchanged. Restarted containers also get their previous instance's tail, which is where a crash's reason usually is.
+- **Edges:** literal env values of the pod template (never `valueFrom` secrets) are parsed with `graph.EnvReferences`; host names resolve as Kubernetes DNS does (`svc`, `svc.ns`, `svc.ns.svc[.cluster-domain]`, `pod.svc.ns.svc…`) to a Service, and its selector to workloads. Only host, port and variable name are kept.
+- **Gaps:** kubectl missing, the context unknown, authentication failed, a forbidden resource (RBAC) or output over the cap are capability gaps that say what to fix; a forbidden namespace does not stop the others.
+- `// TODO(design)`: `envFrom` ConfigMaps, Ingress → Service edges, node conditions (MemoryPressure, DiskPressure), CronJobs as one workload.
 
 ### Service type classification
 
@@ -672,5 +688,6 @@ Code: `internal/rulerepo` (read, digest, compare with the trusted record), `cli`
 | 008 | Own GET-only Docker API client instead of the official SDK: read-only by construction, tiny dependency tree, dials through any `connection.Dialer` (SSH later). API version negotiated from `/_ping`. Reading files (Nginx config) uses `GET /containers/{id}/archive`, never `exec`. | Accepted |
 | 009 | Database checks log in over the network (through the target's dialer) with a role and a keyring password the user configured. A container's own `POSTGRES_PASSWORD` is never used, although it would make the checks zero-config: it is usually the superuser's, and using a secret read from the target without being asked would surprise users. `docker exec psql` is ruled out by ADR-008. | Accepted |
 | 010 | Redis is read with an own ~150-line RESP2 client instead of `go-redis`: it sends exactly `AUTH` (if configured), `INFO` and `ACL LOG <n>`, where a library adds `HELLO`, `CLIENT SETINFO` and retries. Replies are size- and depth-limited. Without a configured entry it connects without a password (Redis's default); a server that requires one becomes a gap. | Accepted |
+| 011 | Kubernetes is read with the user's `kubectl` (allowlisted `get` and `logs`, explicit `--context`) instead of `client-go`: no large dependency tree, and kubeconfig authentication (OIDC, EKS/GKE/AKS exec plugins) works exactly as in the user's shell, which is why kubectl alone receives HOME, KUBECONFIG and cloud credential variables. | Accepted |
 
 Full ADRs go in `docs/adr/NNN-title.md` when a decision needs more than one line.

@@ -17,6 +17,7 @@ import (
 	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
+	"github.com/causewalk/causewalk/internal/providers/kubernetes"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/providers/redis"
@@ -227,7 +228,7 @@ func (d deps) providers() ([]discovery.Provider, func(), error) {
 		return nil, nil, err
 	}
 	dp := docker.New(env, d.now)
-	ps := []discovery.Provider{dp, endpoint.New(d.now)}
+	ps := []discovery.Provider{dp, endpoint.New(d.now), kubernetes.New(d.now)}
 	if d.hostProviders != nil {
 		ps = append(ps, d.hostProviders()...)
 	}

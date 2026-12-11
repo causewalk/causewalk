@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -38,26 +39,45 @@ func (d deps) loadConfig() (config.File, string, error) {
 }
 
 func newTargetAddCmd(d deps) *cobra.Command {
-	var dest string
+	var (
+		dest, kubeContext string
+		namespaces        []string
+	)
 	cmd := &cobra.Command{
-		Use:   "add NAME --ssh DESTINATION",
+		Use:   "add NAME (--ssh DESTINATION | --kube-context CONTEXT)",
 		Short: "Save a target",
-		Long: "Save an SSH target. DESTINATION is an ~/.ssh/config alias, user@host[:port] or\n" +
-			"ssh://user@host[:port]. Nothing is contacted until you scan it.",
-		Example: "  causewalk target add prod --ssh prod-app\n  causewalk target add db1 --ssh deploy@10.0.0.5:2222",
-		Args:    cobra.ExactArgs(1),
+		Long: "Save an SSH target, or a Kubernetes cluster.\n\n" +
+			"--ssh DESTINATION is an ~/.ssh/config alias, user@host[:port] or\n" +
+			"ssh://user@host[:port].\n\n" +
+			"--kube-context CONTEXT saves a cluster, read with kubectl and that kubeconfig\n" +
+			"context (only `kubectl get` and `kubectl logs`). kubectl runs on this machine,\n" +
+			"or on the SSH host with --ssh. --namespace limits the scan (repeatable).\n\n" +
+			"Nothing is contacted until you scan it.",
+		Example: "  causewalk target add prod --ssh prod-app\n" +
+			"  causewalk target add db1 --ssh deploy@10.0.0.5:2222\n" +
+			"  causewalk target add prod-k8s --kube-context prod-eks --namespace shop --namespace payments",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if dest == "" {
-				return usageError{fmt.Errorf("--ssh is required")}
+			if dest == "" && kubeContext == "" {
+				return usageError{fmt.Errorf("--ssh or --kube-context is required")}
 			}
-			if _, _, _, err := connection.ParseSSHSpec(dest); err != nil {
-				return usageError{err}
+			if len(namespaces) > 0 && kubeContext == "" {
+				return usageError{fmt.Errorf("--namespace needs --kube-context")}
+			}
+			t := model.Target{Name: args[0], Connection: model.ConnectionSpec{Type: model.ConnLocal}}
+			if dest != "" {
+				if _, _, _, err := connection.ParseSSHSpec(dest); err != nil {
+					return usageError{err}
+				}
+				t.Connection = model.ConnectionSpec{Type: model.ConnSSH, Host: dest}
+			}
+			if kubeContext != "" {
+				t.Kubernetes = &model.KubernetesAccess{Context: kubeContext, Namespaces: namespaces}
 			}
 			f, path, err := d.loadConfig()
 			if err != nil {
 				return err
 			}
-			t := model.Target{Name: args[0], Connection: model.ConnectionSpec{Type: model.ConnSSH, Host: dest}}
 			if err := f.Add(t); err != nil {
 				return usageError{err}
 			}
@@ -65,15 +85,30 @@ func newTargetAddCmd(d deps) *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "Added target %s (ssh %s) to %s\n", t.Name, dest, path)
-			if r := d.resolvedSSH(dest); r != "" {
-				fmt.Fprintf(out, "  resolves to %s\n", r)
+			switch {
+			case t.Kubernetes != nil:
+				scope := "all namespaces"
+				if len(namespaces) > 0 {
+					scope = "namespaces " + strings.Join(namespaces, ", ")
+				}
+				where := "this machine"
+				if dest != "" {
+					where = "ssh " + dest
+				}
+				fmt.Fprintf(out, "Added target %s (Kubernetes context %s, %s; kubectl on %s) to %s\n", t.Name, kubeContext, scope, where, path)
+			default:
+				fmt.Fprintf(out, "Added target %s (ssh %s) to %s\n", t.Name, dest, path)
+				if r := d.resolvedSSH(dest); r != "" {
+					fmt.Fprintf(out, "  resolves to %s\n", r)
+				}
 			}
-			fmt.Fprintf(out, "Scan it with: causewalk scan -t %s\n", t.Name)
+			fmt.Fprintf(out, "Scan it with: causewalk diagnose -t %s\n", t.Name)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&dest, "ssh", "", "SSH destination: ~/.ssh/config alias, user@host[:port] or ssh://user@host[:port]")
+	cmd.Flags().StringVar(&kubeContext, "kube-context", "", "kubeconfig context of a Kubernetes cluster (see `kubectl config get-contexts`)")
+	cmd.Flags().StringArrayVar(&namespaces, "namespace", nil, "Kubernetes namespace to scan (repeatable; default: all)")
 	return cmd
 }
 
@@ -173,6 +208,12 @@ func (d deps) targetRow(w io.Writer, t model.Target, prefix string) {
 		}
 	case model.ConnLocal:
 		dest = "this machine"
+	}
+	if k := t.Kubernetes; k != nil {
+		resolved = "kubernetes " + k.Context
+		if len(k.Namespaces) > 0 {
+			resolved += " (" + strings.Join(k.Namespaces, ",") + ")"
+		}
 	}
 	fmt.Fprintf(w, "%s%s\t%s\t%s\t%s\n", prefix, t.Name, t.Connection.Type, dest, resolved)
 }

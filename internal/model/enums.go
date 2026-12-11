@@ -86,10 +86,13 @@ const (
 	KindEndpoint  ServiceKind = "endpoint"
 	// KindHost is the machine itself; host-level findings (disk, memory) attach to it.
 	KindHost ServiceKind = "host"
+	// KindWorkload is a Kubernetes workload (Deployment, StatefulSet,
+	// DaemonSet, Job or bare Pod); its name is "<namespace>.<name>".
+	KindWorkload ServiceKind = "workload"
 )
 
 // ServiceKinds lists all service kinds.
-var ServiceKinds = []ServiceKind{KindContainer, KindSystemd, KindProcess, KindEndpoint, KindHost}
+var ServiceKinds = []ServiceKind{KindContainer, KindSystemd, KindProcess, KindEndpoint, KindHost, KindWorkload}
 
 // ParseServiceKind parses a service kind.
 func ParseServiceKind(s string) (ServiceKind, error) {

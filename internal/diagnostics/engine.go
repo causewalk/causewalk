@@ -62,6 +62,8 @@ type Snapshot struct {
 	// PluginFindings are the plugin.finding observations of external
 	// plugins, still encoded: the plugin.findings detector validates them.
 	PluginFindings []model.Observation
+	// K8s is keyed by the Kubernetes workload (provider kubernetes).
+	K8s map[model.ServiceID]Observed[model.K8sWorkload]
 }
 
 // Observed is a decoded observation payload with its collection time.
@@ -84,6 +86,7 @@ func NewSnapshot(in Input) *Snapshot {
 		Postgres: map[model.ServiceID]Observed[model.PostgresStatus]{},
 		Redis:    map[model.ServiceID]Observed[model.RedisStatus]{},
 		Endpoint: map[model.ServiceID]Observed[model.EndpointCheck]{},
+		K8s:      map[model.ServiceID]Observed[model.K8sWorkload]{},
 	}
 	for _, o := range in.Observations {
 		if o.Service == "" {
@@ -106,6 +109,8 @@ func NewSnapshot(in Input) *Snapshot {
 			decodeInto(o, s.Redis)
 		case model.ObsEndpointCheck:
 			decodeInto(o, s.Endpoint)
+		case model.ObsK8sWorkload:
+			decodeInto(o, s.K8s)
 		case model.ObsPluginFinding:
 			s.PluginFindings = append(s.PluginFindings, o)
 		}
