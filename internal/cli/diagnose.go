@@ -26,7 +26,7 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 			"steps are never run; Causewalk only reads.\n\n" +
 			"Exit codes: 0 no finding at or above --fail-on, 1 findings at or above --fail-on,\n" +
 			"2 usage error, 3 could not connect to any target, 4 internal error.",
-		Example: "  causewalk diagnose\n  causewalk diagnose --since 2h\n  causewalk diagnose -o json --fail-on error",
+		Example: "  causewalk diagnose\n  causewalk diagnose --since 2h\n  causewalk diagnose -o json --fail-on error\n  causewalk diagnose -o markdown > diagnosis.md",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			minSev, err := model.ParseSeverity(minSeverity)
@@ -48,9 +48,14 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if f.output == "json" {
+			switch f.output {
+			case "json":
 				err = report.JSON(out, r)
-			} else {
+			case "markdown":
+				err = report.DiagnoseMarkdown(out, r, report.DiagnoseOptions{
+					MinSeverity: minSev, RulesChecked: eng.RuleCount(),
+				})
+			default:
 				style, serr := styleFor(f.color, out, d.getenv)
 				if serr != nil {
 					return serr
@@ -73,8 +78,9 @@ func newDiagnoseCmd(d deps) *cobra.Command {
 			return nil
 		},
 	}
+	f.markdown = true
 	f.register(cmd)
-	cmd.Flags().StringVar(&minSeverity, "min-severity", string(model.SeverityWarning), "hide findings below this severity in text output (info|warning|error|critical)")
+	cmd.Flags().StringVar(&minSeverity, "min-severity", string(model.SeverityWarning), "hide findings below this severity in text and markdown output (info|warning|error|critical)")
 	cmd.Flags().StringVar(&failOn, "fail-on", string(model.SeverityCritical), "exit with code 1 if any finding is at least this severe")
 	return cmd
 }

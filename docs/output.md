@@ -1,6 +1,6 @@
 # Output and exit codes
 
-Causewalk's commands print text for people (`-o text`, the default) or JSON for scripts, CI and agents (`-o json`). Both come from the same report, and both contain only redacted data.
+Causewalk's commands print text for people (`-o text`, the default) or JSON for scripts, CI and agents (`-o json`). `diagnose`, `verify` and `diff` also print Markdown (`-o markdown`) for tickets, pull requests and CI job summaries. All come from the same report, and all contain only redacted data.
 
 ## Text output
 
@@ -21,7 +21,18 @@ Causewalk's commands print text for people (`-o text`, the default) or JSON for 
 5. **Summary** and the reminder that findings are candidates. With several targets, or when one failed, a line like `3 targets: 2 scanned, 1 failed (prod-db).` follows (`scan` and `graph` print it too).
 6. **Not checked**: what Causewalk could not look at (capability gaps), merged when identical, e.g. `! prod/docker container.logs: permission denied (×40)`. A missing finding means nothing for something that was not checked.
 
-`--min-severity` hides findings below a severity in text output (they are counted in the summary; JSON always has all of them).
+`--min-severity` hides findings below a severity in text and Markdown output (they are counted in the summary; JSON always has all of them).
+
+## Markdown output
+
+`causewalk diagnose -o markdown > diagnosis.md` (and `verify -o markdown`) writes the same sections as the text output, for pasting into a ticket or pull request or appending to a CI job summary:
+
+- A header line with the report time, workspace, environment, targets, number of services and rules, and the Causewalk version; then the summary and the reminder that findings are candidates.
+- Each root-cause candidate and unexplained finding as a heading with confidence, service and impact chain, the evidence in a code block, suggested steps as a numbered list with commands in `sh` blocks (to run manually), and how to verify.
+- Findings explained by others as a table, with the `why` lines in a collapsed `<details>` block.
+- Target errors and the merged "Not checked" gaps.
+
+Times are absolute (`2026-12-09 09:54:00 UTC`), not "6m ago", because the report is read later. No colour codes. Text from targets (names, messages, log lines) is escaped or put in code spans and blocks, so a log line cannot add links, images or HTML to the rendered page. The layout may change between releases, like the text output; parse `-o json`.
 
 ### `graph` output
 

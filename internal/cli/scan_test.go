@@ -187,3 +187,25 @@ func TestScanBadOutput(t *testing.T) {
 		t.Fatalf("exit %d, want %d", code, ExitUsage)
 	}
 }
+
+// Markdown is a report format for diagnose and verify only; scan lists services.
+func TestOutputFormats(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"scan", "-o", "markdown"}, "want text or json"},
+		{[]string{"diagnose", "-o", "yaml"}, "want text, json or markdown"},
+		{[]string{"verify", "-o", "html"}, "want text, json or markdown"},
+	}
+	for _, tt := range tests {
+		var out, errOut bytes.Buffer
+		if code := runWith(tt.args, &out, &errOut, testDeps("unix:///x")); code != ExitUsage {
+			t.Errorf("%v: exit %d, want %d", tt.args, code, ExitUsage)
+		}
+		if !strings.Contains(errOut.String(), tt.want) {
+			t.Errorf("%v: stderr %q, want %q", tt.args, errOut.String(), tt.want)
+		}
+	}
+}

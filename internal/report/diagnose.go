@@ -34,32 +34,10 @@ func DiagnoseText(w io.Writer, r model.Report, opt DiagnoseOptions) error {
 	for _, f := range r.Findings {
 		byID[f.ID] = f
 	}
-	visible := func(f model.Finding) bool { return f.Severity.AtLeast(opt.MinSeverity) }
-
 	scopeLine(p, r, st)
 	targetErrors(p, r, st)
 
-	var roots, explained, unexplained []model.Finding
-	for _, f := range diagnostics.RankRootCauses(r.Findings) {
-		if visible(f) {
-			roots = append(roots, f)
-		}
-	}
-	for _, f := range r.Findings {
-		switch {
-		case !visible(f) || f.RootCause:
-		case len(f.CausedBy) > 0:
-			explained = append(explained, f)
-		default:
-			unexplained = append(unexplained, f)
-		}
-	}
-	hidden := 0
-	for _, f := range r.Findings {
-		if !visible(f) {
-			hidden++
-		}
-	}
+	roots, explained, unexplained, hidden := classify(r, opt.MinSeverity)
 
 	if len(roots)+len(explained)+len(unexplained) == 0 {
 		p.line("%s No problems found in %s (%s checked).", st.ok(), plural(len(r.Services), "service"), plural(opt.RulesChecked, "rule"))
@@ -244,6 +222,30 @@ func clip(s string) string {
 		return string(r[:maxEvidenceText-1]) + "…"
 	}
 	return s
+}
+
+// classify splits the findings at or above minSev into ranked root-cause
+// candidates, findings explained by others and findings with no visible
+// cause, and counts the ones below minSev.
+func classify(r model.Report, minSev model.Severity) (roots, explained, unexplained []model.Finding, hidden int) {
+	visible := func(f model.Finding) bool { return f.Severity.AtLeast(minSev) }
+	for _, f := range diagnostics.RankRootCauses(r.Findings) {
+		if visible(f) {
+			roots = append(roots, f)
+		}
+	}
+	for _, f := range r.Findings {
+		switch {
+		case !visible(f):
+			hidden++
+		case f.RootCause:
+		case len(f.CausedBy) > 0:
+			explained = append(explained, f)
+		default:
+			unexplained = append(unexplained, f)
+		}
+	}
+	return roots, explained, unexplained, hidden
 }
 
 // whyLines explains a finding's correlation links, strongest first. Reports

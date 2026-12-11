@@ -18,6 +18,7 @@ causewalk verify -t deploy@app1.example.com --timeout 3m
 | `--fail-on` | `error` | lowest severity that fails: `info`, `warning`, `error`, `critical` |
 | `--since` | `5m` | log and event window |
 | `-o json` | text | print the last report as JSON (same schema as `diagnose -o json`) |
+| `-o markdown` | text | print the last report as Markdown, e.g. for the job summary |
 | `-q` | off | no progress lines |
 
 Progress goes to stderr, one line per round that did not pass:
@@ -73,6 +74,10 @@ jobs:
       - name: Verify the deploy
         run: causewalk verify -t deploy@app1.example.com --timeout 3m -o json > verify.json
 
+      - name: Summarize the diagnosis
+        if: failure()
+        run: causewalk diagnose -t deploy@app1.example.com --since 10m -o markdown >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,5 +90,6 @@ Notes:
 
 - The SSH user needs read access to the Docker socket (member of the `docker` group); see the main README for what Causewalk runs.
 - For several hosts, define them in a `causewalk.yaml` environment in the repository and run `causewalk verify --env production`.
+- When verify fails, the summary step adds a Markdown diagnosis (root cause, evidence, suggested steps) to the job page. To get the summary from the verify run itself instead of a second scan, run `causewalk verify … -o markdown >> "$GITHUB_STEP_SUMMARY"`.
 - The report is redacted like every Causewalk output, but it still names hosts, containers and images; treat the artifact as internal.
 - Declared HTTP health endpoints ([services.md](services.md)) in the workspace file are checked in every round too, which makes verify an end-to-end smoke test.

@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **23 / 31 milestones**
+Progress: **24 / 31 milestones**
 
 ---
 
@@ -137,7 +137,8 @@ Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
   - Declared services (kind `endpoint`) on saved targets, `local` or `causewalk.yaml`; provider `endpoint` checks TCP or one unauthenticated GET through the target connection; postgres/redis measure declared servers at their address. Detectors `endpoint.unreachable`, `endpoint.http-unhealthy`. Verified 2026-12-11 on the test server over SSH: a closed port was reported as unreachable, and an HTTPS health URL behind the host's nginx was caught answering 502 Bad Gateway. That run normalised SSH dial errors (`ssh: rejected: connect failed ("Connection refused")`) and added proxy-specific advice for 502/504.
 - [x] **M3.5 CI/CD verification** — `causewalk verify --timeout`, `--fail-on`, GitHub Actions example.
   - `engine.Verify` diagnoses in rounds until no container is created/restarting/health starting and no finding ≥ `--fail-on` (default `error`), or the timeout; progress on stderr, last report on stdout (`-o json`); `--since` defaults to 5m. Example workflow in docs/ci.md. Verified against the test server: default gate failed at the 30s timeout on a persistent HTTP 502 (exit 1) after waiting out a created container; `--fail-on critical` passed in round 2 (exit 0).
-- [ ] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
+- [x] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
+  - `diagnose -o markdown` and `verify -o markdown` (`report.DiagnoseMarkdown`): header, summary, root causes with evidence in code blocks and steps with `sh` blocks, explained findings as a table with `why` in `<details>`, target errors, merged gaps; absolute times; `--min-severity` applies. `diff -o markdown` existed and now uses the same escaping (it only escaped `|`). Target text is escaped or fenced so it cannot inject HTML or links; golden `internal/cli/testdata/diagnose.md`, redaction corpus run, unit tests for escaping. docs/output.md, GitHub job summary step in docs/ci.md. Checked: a Markdown diagnosis of the test server renders correctly in the GitHub preview (tables, evidence blocks, collapsed links, commands).
 
 **Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only Causewalk tools on the Redis-AOF scenario.
 

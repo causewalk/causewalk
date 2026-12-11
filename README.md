@@ -87,7 +87,7 @@ Requires Go 1.26+.
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
 - [ROADMAP.md](ROADMAP.md): milestones
 - [docs/config.md](docs/config.md): targets, `causewalk.yaml` workspaces and environments
-- [docs/output.md](docs/output.md): text and JSON output, exit codes
+- [docs/output.md](docs/output.md): text, JSON and Markdown output, exit codes
 - [docs/mcp.md](docs/mcp.md): MCP server for AI agents: setup, tools, what is shared
 - [docs/postgres.md](docs/postgres.md): PostgreSQL checks: monitoring role, keyring password, what is read
 - [docs/redis.md](docs/redis.md): Redis checks: what is sent, passwords, ACL user

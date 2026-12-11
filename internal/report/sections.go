@@ -8,25 +8,30 @@ import (
 	"github.com/causewalk/causewalk/internal/model"
 )
 
-// notChecked prints what Causewalk could not see: identical gaps are merged
-// (one line per target, provider, check and reason, with a count) so a missing
-// permission on 40 containers is one actionable line, not 40.
-func notChecked(p *printer, r model.Report, st Style) {
+// gapGroup is a set of identical capability gaps: same target, provider,
+// check and reason.
+type gapGroup struct {
+	target, provider, check, reason string
+	count                           int
+}
+
+// groupGaps merges identical gaps so a missing permission on 40 containers is
+// one actionable line, not 40. Groups are sorted by target, provider, check.
+func groupGaps(gaps []model.CapabilityGap) []gapGroup {
 	type key struct{ target, provider, check, reason string }
-	counts := map[key]int{}
-	var order []key
-	for _, g := range r.Gaps {
+	idx := map[key]int{}
+	var out []gapGroup
+	for _, g := range gaps {
 		k := key{g.Target, g.Provider, g.Check, g.Reason}
-		if counts[k] == 0 {
-			order = append(order, k)
+		if i, ok := idx[k]; ok {
+			out[i].count++
+			continue
 		}
-		counts[k]++
+		idx[k] = len(out)
+		out = append(out, gapGroup{g.Target, g.Provider, g.Check, g.Reason, 1})
 	}
-	if len(order) == 0 {
-		return
-	}
-	sort.SliceStable(order, func(i, j int) bool {
-		a, b := order[i], order[j]
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		if a.target != b.target {
 			return a.target < b.target
 		}
@@ -35,15 +40,24 @@ func notChecked(p *printer, r model.Report, st Style) {
 		}
 		return a.check < b.check
 	})
+	return out
+}
+
+// notChecked prints what Causewalk could not see, one line per gap group.
+func notChecked(p *printer, r model.Report, st Style) {
+	groups := groupGaps(r.Gaps)
+	if len(groups) == 0 {
+		return
+	}
 	p.line("")
 	p.line("%s", st.bold(fmt.Sprintf("Not checked (%s)", plural(len(r.Gaps), "gap"))))
 	p.line("%s", st.dim("  Findings can be missing where Causewalk could not look."))
-	for _, k := range order {
+	for _, g := range groups {
 		n := ""
-		if c := counts[k]; c > 1 {
-			n = st.dim(fmt.Sprintf(" (×%d)", c))
+		if g.count > 1 {
+			n = st.dim(fmt.Sprintf(" (×%d)", g.count))
 		}
-		p.line("  %s %s %s: %s%s", st.yellow("!"), st.dim(k.target+"/"+k.provider), k.check, k.reason, n)
+		p.line("  %s %s %s: %s%s", st.yellow("!"), st.dim(g.target+"/"+g.provider), g.check, g.reason, n)
 	}
 }
 

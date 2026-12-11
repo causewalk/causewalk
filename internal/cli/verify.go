@@ -36,12 +36,13 @@ func newVerifyCmd(d deps) *cobra.Command {
 			"is at or above --fail-on, or until --timeout. Run it after a deploy: a stack that\n" +
 			"is still starting gets time, one that stays broken fails the job with the evidence.\n\n" +
 			"Progress goes to stderr; the last report goes to stdout (-o json for the same\n" +
-			"JSON as diagnose). Logs are read from the last --since (default 5m), so errors\n" +
-			"from before the deploy do not fail it.\n\n" +
+			"JSON as diagnose, -o markdown for a CI job summary). Logs are read from the\n" +
+			"last --since (default 5m), so errors from before the deploy do not fail it.\n\n" +
 			"Exit codes: 0 passed, 1 findings at or above --fail-on or services not settled at\n" +
 			"the timeout, 2 usage error, 3 could not connect to any target, 4 internal error.",
 		Example: "  causewalk verify -t prod --timeout 3m\n" +
-			"  causewalk verify --env staging --fail-on critical -o json > verify.json",
+			"  causewalk verify --env staging --fail-on critical -o json > verify.json\n" +
+			"  causewalk verify -t prod -o markdown >> \"$GITHUB_STEP_SUMMARY\"",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			failSev, err := model.ParseSeverity(failOn)
@@ -75,9 +76,14 @@ func newVerifyCmd(d deps) *cobra.Command {
 			}
 
 			out := cmd.OutOrStdout()
-			if f.output == "json" {
+			switch f.output {
+			case "json":
 				err = report.JSON(out, res.Report)
-			} else {
+			case "markdown":
+				err = report.DiagnoseMarkdown(out, res.Report, report.DiagnoseOptions{
+					MinSeverity: minSev, RulesChecked: eng.RuleCount(),
+				})
+			default:
 				style, serr := styleFor(f.color, out, d.getenv)
 				if serr != nil {
 					return serr
@@ -100,6 +106,7 @@ func newVerifyCmd(d deps) *cobra.Command {
 			}
 		},
 	}
+	f.markdown = true
 	f.register(cmd)
 	// Verify judges the deploy that just happened: a shorter log window by default.
 	if fl := cmd.Flags().Lookup("since"); fl != nil {
@@ -109,7 +116,7 @@ func newVerifyCmd(d deps) *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", 3*time.Minute, "how long to wait for services to settle and findings to clear (max 1h)")
 	cmd.Flags().DurationVar(&interval, "interval", 10*time.Second, "pause between rounds")
 	cmd.Flags().StringVar(&failOn, "fail-on", string(model.SeverityError), "fail on findings at least this severe (info|warning|error|critical)")
-	cmd.Flags().StringVar(&minSeverity, "min-severity", string(model.SeverityWarning), "hide findings below this severity in text output")
+	cmd.Flags().StringVar(&minSeverity, "min-severity", string(model.SeverityWarning), "hide findings below this severity in text and markdown output")
 	cmd.Flags().BoolVarP(&quiet, "quiet", "q", false, "no progress lines on stderr")
 	return cmd
 }

@@ -102,6 +102,17 @@ func TestVerifyFailsAtTimeout(t *testing.T) {
 	if strings.Contains(errOut.String(), "round 1 (") {
 		t.Errorf("-q printed progress: %s", errOut.String())
 	}
+
+	// Markdown for a CI job summary: the report only, progress stays on stderr.
+	out.Reset()
+	errOut.Reset()
+	ft = &fakeTime{t: time.Unix(0, 0)}
+	if code := runWith([]string{"verify", "--timeout", "25s", "-o", "markdown"}, &out, &errOut, verifyDeps(dk, ft)); code != ExitFindings {
+		t.Errorf("-o markdown: exit %d, want %d", code, ExitFindings)
+	}
+	if !strings.HasPrefix(out.String(), "## Causewalk diagnosis\n") || strings.Contains(out.String(), "round ") {
+		t.Errorf("-o markdown stdout:\n%s", out.String())
+	}
 }
 
 func TestVerifyUsage(t *testing.T) {

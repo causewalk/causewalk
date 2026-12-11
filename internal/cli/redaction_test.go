@@ -91,6 +91,7 @@ func TestNoSecretInAnyOutput(t *testing.T) {
 		{[]string{"diagnose", "--color", "never", "--min-severity", "info"}, true},
 		{[]string{"diagnose", "--color", "always", "--min-severity", "info"}, true},
 		{[]string{"diagnose", "-o", "json"}, true},
+		{[]string{"diagnose", "-o", "markdown", "--min-severity", "info"}, true},
 		{[]string{"graph", "--evidence", "--color", "always"}, false},
 		{[]string{"graph", "-o", "json"}, true},
 		{[]string{"graph", "-o", "dot"}, false},

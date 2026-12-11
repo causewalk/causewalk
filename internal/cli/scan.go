@@ -103,13 +103,19 @@ type collectFlags struct {
 	acceptNew  bool
 	env        string
 	configFile string
+	// markdown allows -o markdown (diagnose, verify); set before register.
+	markdown bool
 	// preset targets bypass resolution (diff rescanning a snapshot's targets).
 	preset      []model.Target
 	presetScope scope
 }
 
 func (f *collectFlags) register(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&f.output, "output", "o", "text", "output format: text or json")
+	usage := "output format: text or json"
+	if f.markdown {
+		usage = "output format: text, json or markdown (for tickets, pull requests and CI job summaries)"
+	}
+	cmd.Flags().StringVarP(&f.output, "output", "o", "text", usage)
 	f.registerCollect(cmd)
 }
 
@@ -132,7 +138,12 @@ func (f *collectFlags) registerCollect(cmd *cobra.Command) {
 }
 
 func (f *collectFlags) validate() error {
-	if f.output != "text" && f.output != "json" {
+	switch {
+	case f.output == "text" || f.output == "json":
+	case f.output == "markdown" && f.markdown:
+	case f.markdown:
+		return usageError{fmt.Errorf("invalid --output %q (want text, json or markdown)", f.output)}
+	default:
 		return usageError{fmt.Errorf("invalid --output %q (want text or json)", f.output)}
 	}
 	if f.color != colorAuto && f.color != colorAlways && f.color != colorNever {

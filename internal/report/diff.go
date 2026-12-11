@@ -176,13 +176,7 @@ func DiffText(w io.Writer, d model.Diff, st Style) error {
 func DiffMarkdown(w io.Writer, d model.Diff) error {
 	name, names := diffNamer(d)
 	p := &printer{w: w}
-	esc := func(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
-	code := func(s string) string {
-		if s == "" {
-			return ""
-		}
-		return "`" + strings.ReplaceAll(s, "`", "'") + "`"
-	}
+	esc := mdText
 	p.line("## Changes from %s to %s", esc(diffSide(d.From)), esc(diffSide(d.To)))
 	p.line("")
 	p.line("%s", diffCounts(d))
@@ -212,7 +206,7 @@ func DiffMarkdown(w io.Writer, d model.Diff) error {
 			p.line("| Field | Before | After | Note |")
 			p.line("|---|---|---|---|")
 			for _, c := range s.Changes {
-				p.line("| %s | %s | %s | %s |", esc(c.Field), esc(code(c.From)), esc(code(c.To)), esc(c.Note))
+				p.line("| %s | %s | %s | %s |", esc(c.Field), mdCode(c.From), mdCode(c.To), esc(c.Note))
 			}
 		}
 	}
@@ -234,7 +228,7 @@ func DiffMarkdown(w io.Writer, d model.Diff) error {
 		p.line("| Field | Before | After | Note |")
 		p.line("|---|---|---|---|")
 		for _, c := range h.Changes {
-			p.line("| %s | %s | %s | %s |", esc(c.Field), esc(code(c.From)), esc(code(c.To)), esc(c.Note))
+			p.line("| %s | %s | %s | %s |", esc(c.Field), mdCode(c.From), mdCode(c.To), esc(c.Note))
 		}
 	}
 	if len(d.FindingsNew)+len(d.FindingsResolved) > 0 {
@@ -253,10 +247,10 @@ func DiffMarkdown(w io.Writer, d model.Diff) error {
 		p.line("### Dependencies")
 		p.line("")
 		for _, e := range d.EdgesAdded {
-			p.line("- added: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), e.Source)
+			p.line("- added: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), esc(string(e.Source)))
 		}
 		for _, e := range d.EdgesRemoved {
-			p.line("- removed: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), e.Source)
+			p.line("- removed: %s → %s (%s)", esc(name(e.From)), esc(name(e.To)), esc(string(e.Source)))
 		}
 	}
 	for _, n := range d.Notes {
