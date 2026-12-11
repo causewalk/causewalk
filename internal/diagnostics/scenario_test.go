@@ -16,11 +16,13 @@ import (
 	"github.com/causewalk/causewalk/internal/diagnostics"
 	"github.com/causewalk/causewalk/internal/graph"
 	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/providers/redis"
+	"github.com/causewalk/causewalk/pkg/sdk"
 	"github.com/causewalk/causewalk/rules"
 )
 
@@ -64,8 +66,14 @@ type scenarioSvc struct {
 	Redis map[string]any `yaml:"redis"`
 	// Endpoint is an endpoint.check payload (public JSON field names).
 	Endpoint map[string]any `yaml:"endpoint"`
-	Logs     []scenarioLog  `yaml:"logs"`
-	Events   *struct {
+	// PluginFindings are plugin.finding observations of external plugins
+	// (payload: sdk.Finding, public JSON field names).
+	PluginFindings []struct {
+		Provider string         `yaml:"provider"`
+		Finding  map[string]any `yaml:"finding"`
+	} `yaml:"plugin_findings"`
+	Logs   []scenarioLog `yaml:"logs"`
+	Events *struct {
 		Since     string          `yaml:"since"`
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
@@ -138,6 +146,15 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 			ID: id, Target: target, Name: s.Name, Kind: kind, Type: s.Type, TypeSource: src,
 			Project: s.Project, ComposeService: s.ComposeService, Labels: s.Labels,
 		})
+		for _, pf := range s.PluginFindings {
+			var f sdk.Finding
+			strictPayload(t, s.Name, pf.Finding, &f)
+			o, err := model.NewObservation(target, pf.Provider, model.ObsPluginFinding, id, sc.CollectedAt, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Observations = append(in.Observations, o)
+		}
 		if s.Endpoint != nil {
 			var c model.EndpointCheck
 			strictPayload(t, s.Name, s.Endpoint, &c)
@@ -282,9 +299,23 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors())...)
+	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())...)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Findings of plugin.findings carry the plugin's own rule IDs.
+	builtinIDs := map[string]bool{}
+	for _, r := range builtin {
+		builtinIDs[r.ID] = true
+	}
+	for _, d := range eng.Detectors() {
+		builtinIDs[d.Info().ID] = true
+	}
+	ownRule := func(ruleID string, fd model.Finding) bool {
+		if ruleID == "plugin.findings" {
+			return !builtinIDs[fd.RuleID]
+		}
+		return fd.RuleID == ruleID
 	}
 
 	positive, negative := map[string]int{}, map[string]int{}
@@ -311,7 +342,7 @@ func TestScenarios(t *testing.T) {
 		t.Run(ruleID+"/"+caseName, func(t *testing.T) {
 			var got []string
 			for _, fd := range eng.Diagnose(sc.input(t)) {
-				if fd.RuleID != ruleID {
+				if !ownRule(ruleID, fd) {
 					continue
 				}
 				_, _, name, _ := fd.Services[0].Parts()

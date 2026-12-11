@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -25,6 +26,22 @@ type File struct {
 	// Local holds services and logins for this machine (target "local"),
 	// which is not a saved target.
 	Local LocalTarget `yaml:"local,omitempty"`
+	// Plugins are the plugins the user trusted (`causewalk plugin trust`),
+	// by name. Nothing else may make a plugin run.
+	Plugins map[string]TrustedPlugin `yaml:"plugins,omitempty"`
+}
+
+// TrustedPlugin records what the user accepted: the SHA-256 of every plugin
+// file (relative path → hex digest) at the time of trust.
+type TrustedPlugin struct {
+	Version   string            `yaml:"version,omitempty"`
+	Digests   map[string]string `yaml:"digests"`
+	TrustedAt time.Time         `yaml:"trusted_at"`
+}
+
+// PluginsDir is where plugins are installed, next to the config file.
+func PluginsDir(configPath string) string {
+	return filepath.Join(filepath.Dir(configPath), "plugins")
 }
 
 // LocalTarget is what the user configured for this machine.
@@ -173,7 +190,7 @@ func (f File) Save(path string) error {
 		return fmt.Errorf("create config directory: %w", err)
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# Causewalk user config. Edit with `causewalk target add|remove`.\n")
+	buf.WriteString("# Causewalk user config. Edit with `causewalk target add|remove`, `causewalk plugin trust|untrust`.\n")
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(f); err != nil {

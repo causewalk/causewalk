@@ -96,6 +96,12 @@ var commands = map[CommandID]command{
 	},
 }
 
+// Allowlisted reports whether id names an allowlisted command.
+func Allowlisted(id CommandID) bool {
+	_, ok := commands[id]
+	return ok
+}
+
 // CommandArgv returns the argv for an allowlisted command with validated arguments.
 func CommandArgv(id CommandID, args ...string) ([]string, error) {
 	c, ok := commands[id]

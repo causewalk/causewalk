@@ -1,0 +1,40 @@
+description: "Plugin candidates that break the contract are dropped: a rule ID outside the plugin's namespace, an unknown severity, a missing role and no evidence."
+source: "Hand-written to cover the validation of plugin.findings; the shapes are what a buggy or hostile plugin could send."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: shop-cache-1
+    type: memcached
+    state: { status: running, running: true, restart_count: 0 }
+    plugin_findings:
+      - provider: memcached
+        finding:
+          rule_id: redis.aof-corruption
+          title: Pretends to be a built-in rule
+          severity: critical
+          confidence: high
+          role: cause
+          evidence: [{ source: metrics, text: "spoofed" }]
+      - provider: memcached
+        finding:
+          rule_id: memcached.bad-severity
+          title: Unknown severity
+          severity: fatal
+          confidence: high
+          role: cause
+          evidence: [{ source: metrics, text: "x" }]
+      - provider: memcached
+        finding:
+          rule_id: memcached.no-role
+          title: Missing role
+          severity: warning
+          confidence: low
+          evidence: [{ source: metrics, text: "x" }]
+      - provider: memcached
+        finding:
+          rule_id: memcached.no-evidence
+          title: No evidence
+          severity: warning
+          confidence: low
+          role: symptom
+          evidence: []
+expect: []

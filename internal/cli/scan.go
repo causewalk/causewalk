@@ -14,6 +14,7 @@ import (
 	"github.com/causewalk/causewalk/internal/discovery"
 	"github.com/causewalk/causewalk/internal/engine"
 	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
 	"github.com/causewalk/causewalk/internal/providers/linux"
@@ -222,7 +223,23 @@ func (d deps) providers() ([]discovery.Provider, func(), error) {
 	if d.secrets != nil {
 		ps = append(ps, postgres.New(d.secrets, d.now), redis.New(d.secrets, d.now))
 	}
+	pl, err := d.plugins()
+	if err != nil {
+		dp.Close()
+		return nil, nil, err
+	}
+	ps = append(ps, plugin.Providers(pl, version.Info().Version, d.now)...)
 	return ps, func() { dp.Close() }, nil
+}
+
+// plugins lists the installed plugins with their trust status. Only trusted,
+// unchanged ones run; the others report a gap on every target.
+func (d deps) plugins() ([]plugin.Installed, error) {
+	cfg, path, err := d.loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	return plugin.Scan(config.PluginsDir(path), cfg.Plugins)
 }
 
 func newScanCmd(d deps) *cobra.Command {

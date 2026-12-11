@@ -44,6 +44,9 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 | `internal/connection/` | local / ssh / docker-context connections, command allowlist, OS keyring; `sshtest/` in-process SSH server |
 | `internal/config/` | User config file (saved targets) |
 | `internal/providers/<name>/` | One provider per technology |
+| `internal/plugin/` | External plugins: manifest, trust, JSON-RPC host, broker, `plugin.findings` detector |
+| `pkg/sdk/` | Public plugin API (protocol v1, stable: add fields, never rename or remove) |
+| `examples/plugins/` | Example plugins built against `pkg/sdk` |
 | `internal/discovery/` | Provider registry, image → service type table |
 | `internal/graph/` | Dependency graph, edge inference helpers, exporters |
 | `internal/diagnostics/` | Rule loader/matcher, correlation, recommendations |

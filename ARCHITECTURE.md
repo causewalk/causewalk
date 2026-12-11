@@ -543,11 +543,13 @@ causewalk/
 │   ├── diagnostics/          # rule loader, matcher, correlation, recommendation
 │   ├── snapshot/
 │   ├── security/             # redaction
-│   ├── config/               # user config file (saved targets, declared services)
+│   ├── config/               # user config file (saved targets, declared services, trusted plugins)
+│   ├── plugin/               # external plugins: manifest, trust, JSON-RPC host, broker (§15)
 │   ├── report/               # text / json / markdown renderers
 │   ├── tui/
 │   └── mcp/
-├── pkg/sdk/                  # public provider API (stabilised in v0.4)
+├── pkg/sdk/                  # public plugin API, protocol version 1 (§15)
+├── examples/plugins/         # example plugins built against pkg/sdk
 ├── rules/builtin/<provider>/  # built-in YAML rules, embedded via go:embed (package rules)
 ├── testdata/
 │   ├── scenarios/            # recorded observations + expected findings (golden)
@@ -589,11 +591,61 @@ Keep the dependency list short; every new dependency needs a reason in the PR.
 
 `causewalk scan --record DIR` writes raw observations for turning real incidents into scenarios (after redaction).
 
-## 15. Future: external plugins (v0.4+)
+## 15. External plugins (M4.1)
 
-- External providers as separate binaries speaking JSON-RPC over stdio (`hashicorp/go-plugin` style, but simpler), discovered in `~/.config/causewalk/plugins/`.
-- Contract = `pkg/sdk` types serialised as JSON. Connection access is brokered by the host (plugins request allowlisted commands; they never get raw SSH).
-- Community rule registry: git repository of YAML rules, pinned by commit, optionally signed.
+A plugin is a separate program that adds checks for a technology Causewalk does not know (Kafka, RabbitMQ, memcached…) without a fork. It is written against `pkg/sdk` (Go) or speaks the protocol below in any language.
+
+### Install, trust, load
+
+- A plugin is a directory `$XDG_CONFIG_HOME/causewalk/plugins/<name>/` (default `~/.config/causewalk/plugins/`) holding `plugin.yaml` and the executable it names. `<name>` matches `^[a-z][a-z0-9-]{1,30}$` and may not be a built-in provider name; it is the provider name in reports and in a target's `providers:` list.
+- **Capabilities are declared, not discovered.** `plugin.yaml` lists everything the plugin may ask the host for:
+
+  ```yaml
+  name: memcached
+  version: 0.1.0
+  description: Connection limits and evictions of memcached containers.
+  executable: causewalk-plugin-memcached
+  commands: [linux.meminfo]      # allowlisted CommandIDs it may run (§3); none by default
+  dial_ports: [11211]            # TCP ports of discovered services it may connect to
+  observations: [container.state, container.network]   # built-in kinds it receives
+  ```
+
+- **Nothing runs until the user trusts it.** `causewalk plugin trust NAME` shows the manifest and records the SHA-256 of `plugin.yaml` and of the executable in the user config (`plugins:`). It never executes the plugin. `plugin list` shows each plugin as trusted, untrusted or changed; `plugin untrust NAME` removes the record.
+- On every run the host re-hashes both files right before starting the process. A mismatch, a missing file, or a plugin directory or file writable by group or others means the plugin is not loaded; each scanned target then gets a `CapabilityGap` (provider = plugin name, check `plugin`) that says why and how to re-trust. The same rule holds in MCP mode: an agent can never cause an untrusted or changed plugin to run.
+- Causewalk cannot sandbox a plugin: it runs with the user's privileges. Trust means "I accept this program". The brokered protocol keeps *target* access read-only and auditable; it is not a defence against a malicious binary on the user's machine. Between hashing and exec there is a short window (no portable exec-by-descriptor); the directory permission check is what keeps others out of it.
+
+### Process and protocol
+
+- `internal/connection` spawns the process (invariant §2.3): absolute path, no shell, environment reduced to `PATH`, `HOME`, `LC_ALL=C`, working directory = the plugin directory. Stderr is captured (64 KiB) and logged only with `--debug`, after redaction.
+- One process per plugin per target scan. It is killed when the target's timeout or the run's context ends.
+- **JSON-RPC 2.0, one JSON object per line** on stdin/stdout; messages ≤ 4 MiB. Both sides send requests: the host calls the plugin, and while an `enrich` call is in flight the plugin may call the host.
+
+| Direction | Method | Params → Result |
+|---|---|---|
+| host → plugin | `initialize` | `{protocol_version: 1, causewalk_version}` → `{name, version, protocol_version}`; name and protocol must match |
+| host → plugin | `enrich` | `{target: {name, connection}, services, observations, window_seconds, log_tail}` → `{observations: [{service, kind, at, data}], gaps: [{service, check, reason}]}` |
+| host → plugin | `shutdown` | `{}` → `{}`; the host then closes stdin |
+| plugin → host | `host.run` | `{command, args}` → `{stdout, stderr, exit_code, truncated}` (bytes base64); only CommandIDs in `commands:`, argv from the allowlist |
+| plugin → host | `host.dial` | `{service, port}` → `{stream}`; only ports in `dial_ports:`, only services of this target with a known address (container addresses as for the postgres/redis enrichers, or a declared service's address with that port); at most 8 open streams |
+| plugin → host | `host.send` / `host.recv` / `host.close` | `{stream, data}` → `{}` · `{stream, max ≤ 64 KiB, timeout_ms ≤ 30000}` → `{data, eof}` · `{stream}` → `{}` |
+
+- The plugin receives only the services of the target and the observations of the kinds it declared, already redacted. It never sees credentials, the SSH connection or the Docker socket.
+- Host calls outside an `enrich` call are refused. The host answers each call with a JSON-RPC error on refusal, so the plugin can report a gap.
+
+### What a plugin returns
+
+- **Observations** with kind `<name>.<kind>` (e.g. `memcached.stats`), provider = plugin name, about a service of the target (or the host when `service` is empty). They are redacted like every observation and appear in JSON reports, MCP and snapshots.
+- **Findings as data.** A plugin's diagnosis is an observation of kind `plugin.finding` (payload `sdk.Finding`: `rule_id`, `title`, `severity`, `confidence`, `role`, `evidence`, `recommendation`, `verification`). The built-in detector `plugin.findings` (pure, `internal/plugin/detector.go`) turns them into findings: `rule_id` must start with `<provider>.`, enums must be valid, the service must exist, at most 5 evidence items and 10 steps, texts capped. Invalid candidates are dropped. Correlation then treats them like any other finding. Because findings are data, recorded scenarios and snapshots replay them without running the plugin, and diagnostics stay pure (§2.4).
+- **Gaps** with the plugin as provider.
+- A plugin does not discover new services in protocol version 1; it enriches what the built-in providers found. `// TODO(design)`: service discovery by plugins (needs a service kind namespace and graph rules).
+
+### Packages
+
+- `pkg/sdk`: the public Go API for plugin authors: protocol types, `sdk.Serve(Plugin)` (the stdio loop), `sdk.Host` (`Run`, `Dial` returning a `net.Conn` over `host.send`/`host.recv`), helpers for findings. It imports nothing from `internal/`. Protocol version 1 is stable: fields may be added, never renamed or removed.
+- `internal/plugin`: manifest parsing, the plugin directory scan, trust checks, the JSON-RPC client, the broker that answers `host.*` with the target's `connection.Conn`, the `discovery.Provider` + `Enricher` adapter, and the `plugin.findings` detector.
+- `examples/plugins/memcached`: a working plugin, used by the integration test that builds it and runs it through the host.
+
+Future: community rule registry (M4.2): git repository of YAML rules, pinned by commit, optionally signed.
 
 ## 16. Architecture decisions (ADR log)
 

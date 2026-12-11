@@ -169,7 +169,7 @@ func TestDiagnoseHealthy(t *testing.T) {
 	if code := runWith([]string{"diagnose"}, &out, &errOut, testDeps(d.Host())); code != ExitOK {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "✓ No problems found in 1 service (34 rules checked).") {
+	if !strings.Contains(out.String(), "✓ No problems found in 1 service (35 rules checked).") {
 		t.Errorf("output:\n%s", out.String())
 	}
 }

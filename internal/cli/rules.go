@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/causewalk/causewalk/internal/diagnostics"
+	"github.com/causewalk/causewalk/internal/plugin"
 	"github.com/causewalk/causewalk/internal/providers/docker"
 	"github.com/causewalk/causewalk/internal/providers/endpoint"
 	"github.com/causewalk/causewalk/internal/providers/linux"
@@ -27,7 +28,7 @@ func builtinDiagnostics() (*diagnostics.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules are invalid: %w", err)
 	}
-	return diagnostics.New(rs, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors())...)
+	return diagnostics.New(rs, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors(), plugin.Detectors())...)
 }
 
 func newRulesCmd() *cobra.Command {

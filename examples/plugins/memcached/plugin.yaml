@@ -1,0 +1,9 @@
+# Manifest of the example memcached plugin. Install by copying this file and
+# the built executable into ~/.config/causewalk/plugins/memcached/, then run
+# `causewalk plugin trust memcached`. See docs/plugins.md.
+name: memcached
+version: 0.1.0
+description: Connection limit and eviction checks for memcached containers.
+executable: causewalk-plugin-memcached
+dial_ports: [11211]
+observations: [container.state]

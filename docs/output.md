@@ -59,6 +59,7 @@ Observation kinds:
 | `kind` | `data` |
 |---|---|
 | `docker.engine` | Docker daemon: host, context, version, API version, platform. |
+| `plugin.finding` | A finding an external plugin reports as data (`pkg/sdk` `Finding`); the `plugin.findings` detector turns valid ones into findings with the plugin's rule ID. Plugins' own observations have kinds `NAME.<kind>` and the plugin as provider. See [plugins.md](plugins.md). |
 | `container.state` | State, exit code, restart count/policy, OOM flag, health with failing streak and last probe output, ports, start error. |
 | `container.logs` | Recent log lines (bounded by `--since` and `--log-lines`), redacted. |
 | `container.events` | Lifecycle events. `since` is the real coverage start; dockerd keeps only its last 256 events, so on busy hosts this is minutes, not the whole window. |

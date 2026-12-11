@@ -59,6 +59,9 @@ type Snapshot struct {
 	Redis map[model.ServiceID]Observed[model.RedisStatus]
 	// Endpoint is keyed by the declared service (provider endpoint).
 	Endpoint map[model.ServiceID]Observed[model.EndpointCheck]
+	// PluginFindings are the plugin.finding observations of external
+	// plugins, still encoded: the plugin.findings detector validates them.
+	PluginFindings []model.Observation
 }
 
 // Observed is a decoded observation payload with its collection time.
@@ -103,6 +106,8 @@ func NewSnapshot(in Input) *Snapshot {
 			decodeInto(o, s.Redis)
 		case model.ObsEndpointCheck:
 			decodeInto(o, s.Endpoint)
+		case model.ObsPluginFinding:
+			s.PluginFindings = append(s.PluginFindings, o)
 		}
 	}
 	return s

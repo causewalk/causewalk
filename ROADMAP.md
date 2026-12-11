@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **24 / 31 milestones**
+Progress: **25 / 31 milestones**
 
 ---
 
@@ -140,7 +140,7 @@ Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
 - [x] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
   - `diagnose -o markdown` and `verify -o markdown` (`report.DiagnoseMarkdown`): header, summary, root causes with evidence in code blocks and steps with `sh` blocks, explained findings as a table with `why` in `<details>`, target errors, merged gaps; absolute times; `--min-severity` applies. `diff -o markdown` existed and now uses the same escaping (it only escaped `|`). Target text is escaped or fenced so it cannot inject HTML or links; golden `internal/cli/testdata/diagnose.md`, redaction corpus run, unit tests for escaping. docs/output.md, GitHub job summary step in docs/ci.md. Checked: a Markdown diagnosis of the test server renders correctly in the GitHub preview (tables, evidence blocks, collapsed links, commands).
 
-**Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only Causewalk tools on the Redis-AOF scenario.
+**Exit criteria:** Claude Code connected via MCP answers "why does backend return 503 in production?" correctly using only Causewalk tools on the Redis-AOF scenario. **Awaiting (deferred by the maintainer):** the agent run. `TestServeAOFStack` (`internal/cli/agentcheck_test.go`) serves the incident as a fake daemon for it; `causewalk diagnose --env production` against it finds the root cause, and the MCP server connects with all tools.
 
 ---
 
@@ -148,7 +148,10 @@ Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
 
 Goal: others can extend Causewalk without forking it.
 
-- [ ] **M4.1 External provider SDK** — stable `pkg/sdk`, JSON-RPC stdio plugin protocol, brokered connection access.
+- [x] **M4.1 External provider SDK** — stable `pkg/sdk`, JSON-RPC stdio plugin protocol, brokered connection access.
+  - Protocol v1 (ARCHITECTURE §15): one process per plugin per target, JSON-RPC 2.0 line-delimited on stdio; `initialize` / `enrich` / `shutdown`, plugin → host `host.run` (allowlisted CommandIDs declared in `plugin.yaml`) and `host.dial`/`send`/`recv`/`close` (declared ports of the target's services, address chosen by the host, ≤ 8 streams). Plugins enrich (no service discovery in v1). Findings are `plugin.finding` observations validated by the pure `plugin.findings` detector (namespace, known service, enums, evidence), so diagnostics stay pure and scenarios replay them.
+  - Trust: `causewalk plugin list|trust|untrust`; trust shows the declared capabilities and records the SHA-256 of `plugin.yaml` and the executable without running it; digests re-checked before every start; group/world-writable or symlinked files refused; untrusted/changed plugins show as gaps, also in MCP. Input to plugins is redacted (labels, observations, multi-line logs); spawning lives in `internal/connection`.
+  - `pkg/sdk` (`Serve`, `Host.Run`, `Host.Dial` → `net.Conn`, `FindingObservation`, `Peer`), `examples/plugins/memcached` (stats over `host.dial`: connection limit, near limit, evictions). Tests build both the example and a rogue plugin and run them through the host (refusals, namespace, redaction of input), scenarios for `plugin.findings`, CLI trust flow. docs/plugins.md. Checked on the test server: before trust the plugin did not run and the report named why (`test-srv/memcached plugin: … not trusted`); `plugin trust` showed the capabilities and digests; after trust it ran with no gap (no memcached there).
 - [ ] **M4.2 Community rule registry** — git-based, pinned, `causewalk rules add <repo>`; trust/signing model decided.
 - [ ] **M4.3 Kubernetes integration** — pods, deployments, events, CrashLoopBackOff, image pull errors, probes.
 - [ ] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.

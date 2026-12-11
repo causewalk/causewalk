@@ -56,6 +56,11 @@ type PortMapping struct {
 	HostPort      uint16 `json:"host_port,omitempty"`
 }
 
+// ObsPluginFinding is a finding an external plugin reports as data (payload:
+// sdk.Finding in pkg/sdk). The plugin.findings detector validates it and
+// turns it into a model.Finding.
+const ObsPluginFinding = "plugin.finding"
+
 // More observation kinds.
 const (
 	// ObsContainerLogs holds recent log lines of a container. Payload: ContainerLogs.
