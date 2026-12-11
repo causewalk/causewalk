@@ -15,8 +15,13 @@ import (
 // loop, a backend that cannot connect and an nginx that depends on the backend.
 func aofStack(t *testing.T) *dockertest.Daemon {
 	t.Helper()
+	return aofStackAt(t, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
+}
+
+// aofStackAt is aofStack with log times relative to now.
+func aofStackAt(t *testing.T, now time.Time) *dockertest.Daemon {
+	t.Helper()
 	d := dockertest.New(t)
-	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	d.Add(dockertest.Fixture{ID: "r1", Name: "kfks-redis-1", Image: "redis:7.2", Status: "restarting", Restarts: 14, ExitCode: 1,
 		Labels: compose("kfks", "redis", "1"), Exposed: []string{"6379/tcp"}, Networks: kfksNet("redis", "kfks-redis-1", "172.18.0.3")})
 	d.AddLogs("r1", false,
