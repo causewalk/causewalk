@@ -1,0 +1,18 @@
+description: "Spring Boot actuator health answers 503 because its database health indicator is DOWN."
+source: "GET /actuator/health of a Spring Boot 3.3 app with show-details=always after stopping its PostgreSQL; body shape from the actuator documentation."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: api-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://127.0.0.1:8080/actuator/health
+      reachable: true
+      latency_ms: 2034
+      http:
+        status: 503
+        content_type: application/vnd.spring-boot.actuator.v3+json
+        body: '{"status":"DOWN","components":{"db":{"status":"DOWN","details":{"error":"org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection"}},"ping":{"status":"UP"}}}'
+expect:
+  - { service: api-health, severity: error, confidence: high }

@@ -445,3 +445,46 @@ func TestCandidates(t *testing.T) {
 		}
 	}
 }
+
+// TestEnrichDeclared measures PostgreSQL declared with `causewalk service
+// add` at its address; one without a login is a gap, one the endpoint check
+// could not reach is left to endpoint.unreachable.
+func TestEnrichDeclared(t *testing.T) {
+	t.Parallel()
+	srv := &fakeServer{password: "pw"}
+	c := &fakeConn{t: t, srv: srv, answer: map[string]bool{"db.internal:5433": true}}
+	tg := model.Target{Name: "srv",
+		Services: []model.ServiceSpec{
+			{Name: "billing", Type: "postgres", Address: "db.internal:5433"},
+			{Name: "nologin", Type: "postgres", Address: "127.0.0.1:5432"},
+			{Name: "down", Type: "postgres", Address: "127.0.0.1:5434"},
+		},
+		Postgres: []model.PostgresAccess{
+			{Service: "billing", User: "causewalk", Password: "keyring://billing"},
+			{Service: "down", User: "causewalk"},
+		},
+	}
+	var svcs []model.Service
+	var obs []model.Observation
+	for _, sp := range tg.Services {
+		id := model.MustServiceID("srv", model.KindEndpoint, sp.Name)
+		svcs = append(svcs, model.Service{ID: id, Target: "srv", Name: sp.Name, Kind: model.KindEndpoint, Type: "postgres", TypeSource: model.TypeFromUser})
+		o, err := model.NewObservation("srv", "endpoint", model.ObsEndpointCheck, id, now,
+			model.EndpointCheck{Type: "postgres", Address: sp.Address, Reachable: sp.Name != "down"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		obs = append(obs, o)
+	}
+	out, gaps := enrich(t, New(connection.MemorySecrets{"billing": "pw"}, func() time.Time { return now }), tg, c, svcs, obs)
+	if len(out) != 1 || out[0].Service != "srv/endpoint/billing" {
+		t.Fatalf("out %v", out)
+	}
+	if len(gaps) != 1 || !strings.Contains(gaps[0].Reason, "no login configured for nologin:") {
+		t.Errorf("gaps %+v", gaps)
+	}
+	var st model.PostgresStatus
+	if err := out[0].Decode(&st); err != nil || st.Address != "db.internal:5433" {
+		t.Errorf("status %+v %v", st.Address, err)
+	}
+}

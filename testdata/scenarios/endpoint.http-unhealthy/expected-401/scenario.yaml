@@ -1,0 +1,14 @@
+description: "An endpoint that always needs authentication is declared with expect_status 401, so 401 means it is up."
+source: "GET / of a Docker registry v2 API with token auth, which answers 401 without credentials."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: registry
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: https://127.0.0.1:5000/v2/
+      reachable: true
+      latency_ms: 6
+      http: { status: 401, content_type: application/json, expect_status: [200, 401], body: '{"errors":[{"code":"UNAUTHORIZED","message":"authentication required","detail":null}]}' }
+expect: []

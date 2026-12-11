@@ -1,0 +1,22 @@
+description: "Declared Redis and an HTTP endpoint answering 503 are both reachable: nothing for this rule (the 503 is endpoint.http-unhealthy's)."
+source: "TCP connect to a running Redis 7.2 on the host; GET against an actuator reporting DOWN."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: cache
+    kind: endpoint
+    type: redis
+    endpoint:
+      type: redis
+      address: 127.0.0.1:6379
+      reachable: true
+      latency_ms: 1
+  - name: api-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://127.0.0.1:8080/actuator/health
+      reachable: true
+      latency_ms: 35
+      http: { status: 503, content_type: application/vnd.spring-boot.actuator.v3+json, body: '{"status":"DOWN"}' }
+expect: []

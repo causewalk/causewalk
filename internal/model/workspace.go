@@ -39,6 +39,9 @@ type Target struct {
 	Connection  ConnectionSpec `json:"connection" yaml:"connection"`
 	// Providers enabled for this target; empty means auto-detect.
 	Providers []string `json:"providers,omitempty" yaml:"providers,omitempty"`
+	// Services are services that are not containers: PostgreSQL or Redis
+	// installed on the host, HTTP health endpoints.
+	Services []ServiceSpec `json:"services,omitempty" yaml:"services,omitempty"`
 	// Postgres says how to log in to the target's PostgreSQL services.
 	Postgres []PostgresAccess `json:"postgres,omitempty" yaml:"postgres,omitempty"`
 	// Redis says how to log in to the target's Redis services (default: no password).
@@ -52,6 +55,16 @@ func (t Target) Validate() error {
 	}
 	if err := t.Connection.Validate(); err != nil {
 		return fmt.Errorf("target %s: %w", t.Name, err)
+	}
+	seenSvc := map[string]bool{}
+	for _, s := range t.Services {
+		if err := s.Validate(); err != nil {
+			return fmt.Errorf("target %s: %w", t.Name, err)
+		}
+		if seenSvc[s.Name] {
+			return fmt.Errorf("target %s: service %s is defined twice", t.Name, s.Name)
+		}
+		seenSvc[s.Name] = true
 	}
 	seen := map[string]bool{}
 	for _, a := range t.Postgres {

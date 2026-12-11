@@ -249,6 +249,7 @@ type Detector interface {                                                    // 
 | `docker` | containers, compose grouping, type classification | inspect, logs (bounded), events, `container.network` (networks, aliases, exposed ports, host references from env and Nginx config), `container.connections` (socket tables via `/proc`); planned: stats | `depends_on`, `causewalk.depends-on`, env vars, Nginx upstreams, observed TCP, shared networks (weak) — resolved in `graph.Infer` | restart loop, OOMKilled, unhealthy, exit code, port conflict |
 | `linux` | the host itself (kind `host`), failed systemd units | `host.facts` (os, cpus, load, meminfo, PSI, df, inodes, ss), `host.journal` (err entries) | planned: tcp observed (ss -tnp) | disk full, inode exhaustion, memory pressure, CPU saturation, failed units, kernel OOM kill, filesystem I/O errors (Go detectors: thresholds don't fit the YAML DSL) |
 | `postgres` (v0.3, M3.2) | — (Enricher over docker's `postgres` containers; native endpoints in M3.4) | `postgres.status`: settings, connections by state and top clients, blocked/blocking and long sessions (`pg_stat_activity`, `pg_blocking_pids`), replication (`pg_stat_replication` / `pg_stat_wal_receiver`) | — | connections near limit, long-running query, idle in transaction, lock wait, replication lag |
+| `endpoint` (v0.3, M3.4) | services declared on a target (`causewalk service add`, `services:`), kind `endpoint` | `endpoint.check`: TCP connect (postgres, redis) or one unauthenticated `GET` without redirects (http) through the target's dialer; status, latency, first 300 characters of a text body | — | unreachable, HTTP unhealthy; the `postgres` and `redis` enrichers then measure declared servers of their type at the declared address |
 | `redis` (v0.3, M3.3) | — (Enricher over docker's `redis`/`valkey` containers) | `redis.status` from `INFO` and `ACL LOG` (own read-only RESP client, ADR-010) | — | maxmemory reached, persistence failing, auth failures (plus the log rule `app.redis-auth-failed` on clients) |
 | `nginx` (v0.2) | — | `nginx -T` inside container (allowlisted exec) | upstream / proxy_pass | bad gateway, upstream timeouts |
 
@@ -268,7 +269,7 @@ for each target (parallel, bounded by settings.concurrency):
     providers := registry.Applicable(target, conn)
     services  := ∪ p.Discover()
     obs, gaps := ∪ p.Collect(services)                   // each collector has its own timeout
-    obs, gaps += ∪ e.Enrich(all services, all obs)       // enrichers (postgres, redis) run last
+    obs, gaps += ∪ e.Enrich(all services, all obs)       // enrichers (postgres, redis) run last; they skip declared servers whose endpoint.check failed
     redact(obs)                                          // before anything leaves the engine
 merge → ScanResult{Targets, Services, Observations, Gaps, Errors}
 ```
@@ -419,7 +420,7 @@ Correlation never deletes findings; it annotates them.
 ## 8. Snapshot & diff (`internal/snapshot`)
 
 - Snapshot (M2.4, `internal/snapshot`) = the redacted `Diagnose` report (services, observations, edges, findings, gaps, errors, `workspace`/`environment`) plus `snapshot_version`, `name`, `created_at` and `targets` (the resolved targets with their connection spec, e.g. `ssh` + `user@host`, so `diff NAME` rescans the same hosts the same way; a target *name* alone is not enough, an ad-hoc `user@host` target is named after the host). `engine.Snapshot` sets `ScanRequest.Config`, which makes the docker provider add a `container.config` observation per container: image ref and image ID, entrypoint/cmd, user, env (as a map, so the redactor masks secret-looking keys whole and runs the free-text rules on the rest), memory/CPU/pids limits, privileged, JVM heap (`-Xmx`, `-XX:MaxRAMPercentage` parsed from `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS`, `_JAVA_OPTIONS`, `JAVA_OPTS`, any other variable, then the command line), mounts and the healthcheck definition. `scan`/`diagnose`/`graph` do not collect it, so their output is unchanged.
-- Logs, events, the journal, `postgres.status` (sessions and their statements) and `redis.status` (clients, counters) are dropped from snapshots: they describe a time window or who was connected, not a state, are large, and are where unrecognised secrets are most likely.
+- Logs, events, the journal, `postgres.status` (sessions and their statements) and `redis.status` (clients, counters) and `endpoint.check` (latency, response body) are dropped from snapshots: they describe a time window or who was connected, not a state, are large, and are where unrecognised secrets are most likely.
 - Storage: `$XDG_DATA_HOME/causewalk/snapshots/<workspace>/<name>.json.gz` (macOS: `~/Library/Application Support/causewalk/…`, elsewhere `~/.local/share/…`), workspace `default` outside a workspace; dir 0700, files 0600, atomic write, `--force` to replace. gzip (stdlib) instead of the zstd planned earlier: snapshots are tens of KB and a compression dependency is not worth it. Always redacted before write; `engine.Snapshot` refuses to run with redaction off. Names are validated like target names, so a name cannot escape the directory. `NAME` must be unique across workspaces, else `WORKSPACE/NAME`.
 - Secret values are masked (`****`) on both sides, so a changed password does not show as a change; the diff says so in a note rather than storing a hash (even a truncated hash of a weak password can be brute-forced from a shared snapshot). `// TODO(design)`: a keyed fingerprint with a local key would allow "changed" without that risk.
 - Diff is **semantic**, keyed by `ServiceID`:
@@ -510,6 +511,7 @@ Official Go MCP SDK (`github.com/modelcontextprotocol/go-sdk`), stdio transport 
 - Target selection (`scan`/`diagnose -t`, repeatable): `local`, a saved target name, else an SSH destination. A Docker context or `DOCKER_HOST` pointing at `ssh://` becomes an SSH target automatically: without `-t`, with `--context`, and for `docker-context` targets saved or defined in a workspace (`cli.sshContext`), so the docker provider never dials an `ssh://` endpoint itself.
 - `target import docker-contexts` (M2.7) reads `contexts/meta/*/meta.json` through `connection.ListDockerContexts` (files only; `docker` is not run). It saves `unix://` contexts as `docker-context` targets and `ssh://` contexts as `ssh` targets, skips TCP/npipe, and never overwrites a saved target.
 - Workspace config (M2.3, `internal/config/workspace.go`): `causewalk.yaml` discovered by walking up from CWD (like `.git`), or `--config`. It is read **only** when `--env NAME` or `-t NAME` asks for it, so a file in a parent directory (e.g. a shared or planted one) can never make a plain run connect anywhere. Environments map to target lists; an entry is a definition (`ssh` | `context` | `local: true`, optional `providers`) or a name resolved like `-t`. `-t NAME` checks workspace definitions before saved targets; a name defined differently in two environments is an error.
+- Declared services (M3.4): `services:` entries `{name, type: postgres|redis|http, address | url, expect_status, tls_skip_verify}` on a target; `causewalk service add|list|remove` edits them in the user config, where this machine's go under `local:`. HTTP URLs with userinfo, or that the redaction rules would mask (tokens in the query), are refused: config files hold no secrets. See [docs/services.md](docs/services.md).
 - Redis logins (M3.3): `redis:` entries `{service, user, password: keyring://NAME, port}`; without one Causewalk connects without a password (Redis's default). See [docs/redis.md](docs/redis.md).
 - Database logins (M3.2): a target (saved or in `causewalk.yaml`) may list `postgres:` entries `{service, user, database, password: keyring://NAME, sslmode, port}`; `service` is a container name, Compose service or `*`. See [docs/postgres.md](docs/postgres.md).
 - Workspace settings: `timeout` (per target, 1s–10m) and `concurrency` (targets at once, 1–32) only. `read_only` and `redact_secrets` are not settable. Unknown fields are errors; errors carry file:line.
@@ -533,12 +535,13 @@ causewalk/
 │   │   ├── linux/
 │   │   ├── postgres/
 │   │   ├── redis/
+│   │   ├── endpoint/         # declared services: TCP and HTTP checks
 │   │   └── nginx/
 │   ├── graph/
 │   ├── diagnostics/          # rule loader, matcher, correlation, recommendation
 │   ├── snapshot/
 │   ├── security/             # redaction
-│   ├── config/               # user config file (saved targets)
+│   ├── config/               # user config file (saved targets, declared services)
 │   ├── report/               # text / json / markdown renderers
 │   ├── tui/
 │   └── mcp/

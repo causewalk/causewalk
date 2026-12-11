@@ -117,6 +117,11 @@ environments:
         redis:
           - service: cache
             password: keyring://prod-redis
+        services:
+          - name: api-health
+            type: http
+            url: http://127.0.0.1:8080/actuator/health
+            expect_status: [200]
 `
 	w, err := ParseWorkspace("causewalk.yaml", []byte(src))
 	if err != nil {
@@ -129,6 +134,12 @@ environments:
 	}
 	if r := prod.Entries[0].Target.Redis; len(r) != 1 || r[0].Service != "cache" || r[0].Password != "keyring://prod-redis" {
 		t.Errorf("redis access %+v", r)
+	}
+	if s := prod.Entries[0].Target.Services; len(s) != 1 || s[0].Name != "api-health" || s[0].ExpectStatus[0] != 200 {
+		t.Errorf("services %+v", s)
+	}
+	if _, err := ParseWorkspace("causewalk.yaml", []byte(strings.Replace(src, "actuator/health", "health?api_key=abcdef0123456789abcdef", 1))); err == nil {
+		t.Error("accepted a URL carrying a secret")
 	}
 }
 

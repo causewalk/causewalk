@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 
 	"github.com/causewalk/causewalk/internal/model"
 )
+
+// ProviderNames are the providers a target may restrict itself to.
+var ProviderNames = []string{"docker", "linux", "postgres", "redis", "endpoint"}
 
 // WorkspaceFile is the name of the workspace file, found by walking up from
 // the working directory like .git.
@@ -125,6 +129,7 @@ type rawTarget struct {
 	Providers []string               `yaml:"providers"`
 	Postgres  []model.PostgresAccess `yaml:"postgres"`
 	Redis     []model.RedisAccess    `yaml:"redis"`
+	Services  []model.ServiceSpec    `yaml:"services"`
 }
 
 // ParseWorkspace parses workspace file content; path is used in errors.
@@ -233,7 +238,7 @@ func parseEntry(n *yaml.Node) (Entry, error) {
 		return e, err
 	}
 	set := 0
-	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres, Redis: rt.Redis}
+	t := model.Target{Name: rt.Name, Providers: rt.Providers, Postgres: rt.Postgres, Redis: rt.Redis, Services: rt.Services}
 	if rt.SSH != "" {
 		set++
 		t.Connection = model.ConnectionSpec{Type: model.ConnSSH, Host: rt.SSH}
@@ -259,11 +264,11 @@ func parseEntry(n *yaml.Node) (Entry, error) {
 		return e, errors.New(`"local" is reserved for this machine`)
 	}
 	for _, p := range t.Providers {
-		if p != "docker" && p != "linux" && p != "postgres" && p != "redis" {
-			return e, fmt.Errorf("unknown provider %q (want docker, linux, postgres or redis)", p)
+		if !slices.Contains(ProviderNames, p) {
+			return e, fmt.Errorf("unknown provider %q (want %s)", p, strings.Join(ProviderNames, ", "))
 		}
 	}
-	if err := t.Validate(); err != nil {
+	if err := CheckTarget(t); err != nil {
 		return e, err
 	}
 	e.Target = &t

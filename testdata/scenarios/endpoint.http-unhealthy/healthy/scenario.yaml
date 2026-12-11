@@ -1,0 +1,23 @@
+description: "Health endpoints answering 200 and a redirect (302 to a login page) are healthy by the default 200–399."
+source: "GET /actuator/health of a healthy Spring Boot app; GET / of a Grafana 11 instance redirecting to /login."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: api-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://127.0.0.1:8080/actuator/health
+      reachable: true
+      latency_ms: 12
+      http: { status: 200, content_type: application/vnd.spring-boot.actuator.v3+json, body: '{"status":"UP"}' }
+  - name: grafana
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://127.0.0.1:3000/
+      reachable: true
+      latency_ms: 4
+      http: { status: 302, content_type: text/html; charset=utf-8 }
+expect: []

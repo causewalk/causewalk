@@ -324,3 +324,40 @@ func TestRESPLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestEnrichDeclared measures a Redis declared with `causewalk service add`
+// at its address, and leaves one the endpoint check could not reach to
+// endpoint.unreachable.
+func TestEnrichDeclared(t *testing.T) {
+	t.Parallel()
+	srv := &fakeRedis{info: info7, password: "pw"}
+	c := &fakeConn{srv: srv, answer: map[string]bool{"10.0.0.5:6380": true}}
+	tg := model.Target{Name: "srv",
+		Services: []model.ServiceSpec{
+			{Name: "cache", Type: "redis", Address: "10.0.0.5:6380"},
+			{Name: "down", Type: "redis", Address: "10.0.0.6:6379"},
+		},
+		Redis: []model.RedisAccess{{Service: "cache", Password: "keyring://cache"}},
+	}
+	var svcs []model.Service
+	var obs []model.Observation
+	for _, sp := range tg.Services {
+		id := model.MustServiceID("srv", model.KindEndpoint, sp.Name)
+		svcs = append(svcs, model.Service{ID: id, Target: "srv", Name: sp.Name, Kind: model.KindEndpoint, Type: "redis", TypeSource: model.TypeFromUser})
+		o, err := model.NewObservation("srv", "endpoint", model.ObsEndpointCheck, id, now,
+			model.EndpointCheck{Type: "redis", Address: sp.Address, Reachable: sp.Name == "cache"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		obs = append(obs, o)
+	}
+	out, gaps, err := New(connection.MemorySecrets{"cache": "pw"}, func() time.Time { return now }).Enrich(context.Background(),
+		tg, c, svcs, obs, discovery.CollectOptions{Concurrency: 1})
+	if err != nil || len(gaps) != 0 || len(out) != 1 || out[0].Service != "srv/endpoint/cache" {
+		t.Fatalf("out %v gaps %v err %v", out, gaps, err)
+	}
+	var st model.RedisStatus
+	if err := out[0].Decode(&st); err != nil || st.Address != "10.0.0.5:6380" {
+		t.Errorf("status %+v %v", st, err)
+	}
+}

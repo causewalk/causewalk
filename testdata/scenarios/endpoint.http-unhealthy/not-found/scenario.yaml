@@ -1,0 +1,15 @@
+description: "The declared health URL has a wrong path: nginx answers 404."
+source: "GET /healthz on nginx 1.27 without such a location; default 404 page."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: web-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://127.0.0.1/healthz
+      reachable: true
+      latency_ms: 2
+      http: { status: 404, content_type: text/html, body: "<html> <head><title>404 Not Found</title></head> <body> <center><h1>404 Not Found</h1></center> <hr><center>nginx/1.27.3</center> </body> </html>" }
+expect:
+  - { service: web-health, severity: warning, confidence: high }

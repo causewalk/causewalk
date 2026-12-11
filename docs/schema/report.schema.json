@@ -409,6 +409,42 @@
       ],
       "type": "string"
     },
+    "EndpointCheck": {
+      "description": "EndpointCheck is the result of reaching a declared service.",
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "error": {
+          "description": "Error says why it was not reachable, e.g. \"connection refused\".",
+          "type": "string"
+        },
+        "http": {
+          "$ref": "#/$defs/HTTPResult"
+        },
+        "latency_ms": {
+          "description": "LatencyMS is how long the connect or request took.",
+          "type": "integer"
+        },
+        "reachable": {
+          "description": "Reachable is false when no connection (or no HTTP response) could be had.",
+          "type": "boolean"
+        },
+        "type": {
+          "description": "Type is postgres, redis or http.",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "reachable",
+        "latency_ms"
+      ],
+      "type": "object"
+    },
     "Evidence": {
       "description": "Evidence is one piece of data supporting a finding. Text is always redacted.",
       "properties": {
@@ -576,6 +612,32 @@
         "services",
         "evidence",
         "root_cause"
+      ],
+      "type": "object"
+    },
+    "HTTPResult": {
+      "description": "HTTPResult is the response to an HTTP check.",
+      "properties": {
+        "body": {
+          "description": "Body is the start of the response body (at most 300 characters, text only), redacted.",
+          "type": "string"
+        },
+        "content_type": {
+          "type": "string"
+        },
+        "expect_status": {
+          "description": "ExpectStatus are the codes that mean healthy; empty means 200–399.",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "status": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
       ],
       "type": "object"
     },
@@ -1114,6 +1176,25 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "endpoint.check"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/EndpointCheck"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "host.facts"
               }
             },
@@ -1197,7 +1278,7 @@
           "description": "Payload; its type depends on kind."
         },
         "kind": {
-          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, host.facts, host.journal, postgres.status, redis.status. Ignore observations of unknown kinds.",
+          "description": "Payload type of data. Known kinds: container.config, container.connections, container.events, container.logs, container.network, container.state, docker.engine, endpoint.check, host.facts, host.journal, postgres.status, redis.status. Ignore observations of unknown kinds.",
           "type": "string"
         },
         "provider": {

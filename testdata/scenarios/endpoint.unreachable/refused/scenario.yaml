@@ -1,0 +1,15 @@
+description: "PostgreSQL installed on the host is stopped: connecting to 127.0.0.1:5432 from the target is refused."
+source: "TCP connect to a stopped PostgreSQL 16 (systemctl stop postgresql) on Ubuntu 24.04; Go reports connect: connection refused."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: billing-db
+    kind: endpoint
+    type: postgres
+    endpoint:
+      type: postgres
+      address: 127.0.0.1:5432
+      reachable: false
+      error: connection refused
+      latency_ms: 0
+expect:
+  - { service: billing-db, severity: error, confidence: high }

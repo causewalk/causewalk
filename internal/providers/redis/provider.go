@@ -66,7 +66,18 @@ func (p *Provider) Enrich(ctx context.Context, t model.Target, c connection.Conn
 	state, network := discovery.ContainerFacts(obs)
 	var todo []target
 	for _, s := range svcs {
-		if !slices.Contains(serviceTypes, s.Type) || s.Kind != model.KindContainer {
+		if !slices.Contains(serviceTypes, s.Type) {
+			continue
+		}
+		if addr, ok := discovery.DeclaredAddr(t, s, obs); ok {
+			a, ok := accessFor(t.Redis, s)
+			if !ok {
+				a = model.RedisAccess{Service: s.Name}
+			}
+			todo = append(todo, target{svc: s, access: a, addrs: []string{addr}})
+			continue
+		}
+		if s.Kind != model.KindContainer {
 			continue
 		}
 		st, ok := state[s.ID]

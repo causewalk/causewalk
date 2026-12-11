@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **21 / 31 milestones**
+Progress: **22 / 31 milestones**
 
 ---
 
@@ -133,7 +133,8 @@ Goal: AI agents use Causewalk safely and efficiently; databases are first-class.
   - `postgres` provider as an *Enricher* over the PostgreSQL containers docker finds: logs in with a configured role (`postgres:` entries on a target, password only as `keyring://NAME`, `causewalk secret set|delete`), through the target's dialer (SSH `direct-tcpip`; published port, then container IP), in a read-only, time-limited session running fixed `SELECT`s. `postgres.status` observation; Go detectors `connections-near-limit`, `long-running-query`, `idle-in-transaction`, `lock-wait`, `replication-lag` with positive and negative scenarios; provider tested against an in-process protocol fake (pgx). SQL `PASSWORD '…'` redaction; `postgres.status` kept out of snapshots. Container `POSTGRES_PASSWORD` deliberately not used (ADR-009). Docs: [docs/postgres.md](docs/postgres.md). **Deferred:** check against a real PostgreSQL (monitoring role + keyring login) postponed by the maintainer (2026-12-10); the milestone stays open until it passes.
 - [x] **M3.3 Redis provider** — `INFO`, memory limit/evictions, persistence status, auth failures.
   - `redis` provider (Enricher over docker's `redis`/`valkey` containers) with an own read-only RESP2 client sending only `AUTH`/`INFO`/`ACL LOG 32` (ADR-010); no-password by default, `redis:` entries with `keyring://` passwords and ACL users otherwise. `redis.status` observation; detectors `maxmemory-reached`, `persistence-failing`, `auth-failures` and the log rule `app.redis-auth-failed`, each with positive and negative scenarios; provider tested against an in-process RESP fake. Shared endpoint helpers moved to `discovery` (postgres uses them too). Docs: [docs/redis.md](docs/redis.md). Verified 2026-12-10 on the test server over SSH: an unauthenticated Redis 7.2 was read (memory, persistence, empty ACL LOG auth entries) and two password-protected ones were reported as gaps. That run found and fixed two bugs: SSH `direct-tcpip` channels reject deadlines (now emulated in `connection`), and a gap text was garbled by redaction (gap texts are now checked against it).
-- [ ] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.
+- [x] **M3.4 Native services** — `service add --type postgres|redis|http`, HTTP health checks.
+  - Declared services (kind `endpoint`) on saved targets, `local` or `causewalk.yaml`; provider `endpoint` checks TCP or one unauthenticated GET through the target connection; postgres/redis measure declared servers at their address. Detectors `endpoint.unreachable`, `endpoint.http-unhealthy`. Verified 2026-12-11 on the test server over SSH: a closed port was reported as unreachable, and an HTTPS health URL behind the host's nginx was caught answering 502 Bad Gateway. That run normalised SSH dial errors (`ssh: rejected: connect failed ("Connection refused")`) and added proxy-specific advice for 502/504.
 - [ ] **M3.5 CI/CD verification** — `causewalk verify --timeout`, `--fail-on`, GitHub Actions example.
 - [ ] **M3.6 Markdown reports** — `-o markdown` for diagnose and diff.
 

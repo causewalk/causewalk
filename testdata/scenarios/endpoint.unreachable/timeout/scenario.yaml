@@ -1,0 +1,15 @@
+description: "An HTTP health endpoint on another host gets no answer: a firewall drops the packets."
+source: "GET against a port blocked with an nftables drop rule; the dial times out after the 5 s connect limit."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: payments-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: http://10.0.5.20:8080/actuator/health
+      reachable: false
+      error: timeout
+      latency_ms: 5001
+expect:
+  - { service: payments-health, severity: error, confidence: high }

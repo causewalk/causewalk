@@ -73,7 +73,12 @@ func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 		if f.configFile != "" {
 			return nil, scope{}, usageError{errors.New("--config selects a workspace file: use it with --env or -t")}
 		}
-		t := model.Target{Name: "local", Connection: model.ConnectionSpec{Type: model.ConnLocal}}
+		saved, err := d.savedTargets()
+		if err != nil {
+			return nil, scope{}, err
+		}
+		// This machine, with the services and logins configured for it.
+		t := saved.LocalTarget()
 		if f.contextArg != "" {
 			t.Connection = model.ConnectionSpec{Type: model.ConnDockerContext, Context: f.contextArg}
 		}
@@ -124,8 +129,8 @@ func (d deps) resolveTargets(f *collectFlags) ([]model.Target, scope, error) {
 // resolveName resolves one -t argument. Workspace definitions win over saved
 // targets; a name defined differently in two environments is ambiguous.
 func resolveName(arg string, ws *config.Workspace, saved config.File) (model.Target, bool, error) {
-	if arg == "local" {
-		return model.Target{Name: "local", Connection: model.ConnectionSpec{Type: model.ConnLocal}}, false, nil
+	if arg == config.LocalName {
+		return saved.LocalTarget(), false, nil
 	}
 	if ws != nil {
 		var found []model.Target

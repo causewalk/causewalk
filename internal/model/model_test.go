@@ -176,6 +176,18 @@ func TestTargetValidate(t *testing.T) {
 		{"redis user without password", redisTarget(RedisAccess{Service: "cache", User: "monitor"}), false},
 		{"redis plain password", redisTarget(RedisAccess{Service: "cache", Password: "hunter2"}), false},
 		{"redis duplicate", redisTarget(RedisAccess{Service: "cache"}, RedisAccess{Service: "cache"}), false},
+		{"service postgres", svcTarget(ServiceSpec{Name: "db", Type: "postgres", Address: "127.0.0.1:5432"}), true},
+		{"service ipv6", svcTarget(ServiceSpec{Name: "db", Type: "redis", Address: "[::1]:6379"}), true},
+		{"service http", svcTarget(ServiceSpec{Name: "api", Type: "http", URL: "https://api.internal/health", ExpectStatus: []int{200, 401}, TLSSkipVerify: true}), true},
+		{"service no port", svcTarget(ServiceSpec{Name: "db", Type: "postgres", Address: "127.0.0.1"}), false},
+		{"service bad port", svcTarget(ServiceSpec{Name: "db", Type: "postgres", Address: "h:99999"}), false},
+		{"service url on tcp", svcTarget(ServiceSpec{Name: "db", Type: "redis", Address: "h:1", URL: "http://h/"}), false},
+		{"service address on http", svcTarget(ServiceSpec{Name: "api", Type: "http", Address: "h:80", URL: "http://h/"}), false},
+		{"service url credentials", svcTarget(ServiceSpec{Name: "api", Type: "http", URL: "http://u:p@h/"}), false},
+		{"service url scheme", svcTarget(ServiceSpec{Name: "api", Type: "http", URL: "file:///etc/passwd"}), false},
+		{"service bad status", svcTarget(ServiceSpec{Name: "api", Type: "http", URL: "http://h/", ExpectStatus: []int{42}}), false},
+		{"service bad type", svcTarget(ServiceSpec{Name: "x", Type: "mysql", Address: "h:3306"}), false},
+		{"service duplicate", svcTarget(ServiceSpec{Name: "a", Type: "redis", Address: "h:1"}, ServiceSpec{Name: "a", Type: "redis", Address: "h:2"}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,6 +197,10 @@ func TestTargetValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func svcTarget(s ...ServiceSpec) Target {
+	return Target{Name: "srv", Connection: ConnectionSpec{Type: ConnLocal}, Services: s}
 }
 
 func redisTarget(a ...RedisAccess) Target {

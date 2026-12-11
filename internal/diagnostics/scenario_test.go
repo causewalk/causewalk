@@ -17,6 +17,7 @@ import (
 	"github.com/causewalk/causewalk/internal/graph"
 	"github.com/causewalk/causewalk/internal/model"
 	"github.com/causewalk/causewalk/internal/providers/docker"
+	"github.com/causewalk/causewalk/internal/providers/endpoint"
 	"github.com/causewalk/causewalk/internal/providers/linux"
 	"github.com/causewalk/causewalk/internal/providers/postgres"
 	"github.com/causewalk/causewalk/internal/providers/redis"
@@ -49,8 +50,10 @@ type expectedRoot struct {
 }
 
 type scenarioSvc struct {
-	Name           string            `yaml:"name"`
-	Type           string            `yaml:"type"`
+	Name string `yaml:"name"`
+	Type string `yaml:"type"`
+	// Kind is container (default) or endpoint (a declared service).
+	Kind           string            `yaml:"kind"`
 	Project        string            `yaml:"project"`
 	ComposeService string            `yaml:"compose_service"`
 	Labels         map[string]string `yaml:"labels"`
@@ -58,9 +61,11 @@ type scenarioSvc struct {
 	// Postgres is a postgres.status payload (public JSON field names).
 	Postgres map[string]any `yaml:"postgres"`
 	// Redis is a redis.status payload (public JSON field names).
-	Redis  map[string]any `yaml:"redis"`
-	Logs   []scenarioLog  `yaml:"logs"`
-	Events *struct {
+	Redis map[string]any `yaml:"redis"`
+	// Endpoint is an endpoint.check payload (public JSON field names).
+	Endpoint map[string]any `yaml:"endpoint"`
+	Logs     []scenarioLog  `yaml:"logs"`
+	Events   *struct {
 		Since     string          `yaml:"since"`
 		Truncated bool            `yaml:"truncated"`
 		List      []scenarioEvent `yaml:"list"`
@@ -124,11 +129,24 @@ func (sc scenario) input(t *testing.T) diagnostics.Input {
 		in.Observations = append(in.Observations, o)
 	}
 	for _, s := range sc.Services {
-		id := model.MustServiceID(target, model.KindContainer, s.Name)
+		kind, src := model.KindContainer, model.TypeFromImage
+		if s.Kind != "" {
+			kind, src = model.ServiceKind(s.Kind), model.TypeFromUser
+		}
+		id := model.MustServiceID(target, kind, s.Name)
 		in.Services = append(in.Services, model.Service{
-			ID: id, Target: target, Name: s.Name, Kind: model.KindContainer, Type: s.Type, TypeSource: model.TypeFromImage,
+			ID: id, Target: target, Name: s.Name, Kind: kind, Type: s.Type, TypeSource: src,
 			Project: s.Project, ComposeService: s.ComposeService, Labels: s.Labels,
 		})
+		if s.Endpoint != nil {
+			var c model.EndpointCheck
+			strictPayload(t, s.Name, s.Endpoint, &c)
+			o, err := model.NewObservation(target, "endpoint", model.ObsEndpointCheck, id, sc.CollectedAt, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Observations = append(in.Observations, o)
+		}
 		if s.State != nil {
 			// YAML → JSON → model type, so scenarios use the public JSON field names.
 			b, err := json.Marshal(s.State)
@@ -264,7 +282,7 @@ func TestScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors())...)
+	eng, err := diagnostics.New(builtin, slices.Concat(docker.Detectors(), linux.Detectors(), postgres.Detectors(), redis.Detectors(), endpoint.Detectors())...)
 	if err != nil {
 		t.Fatal(err)
 	}

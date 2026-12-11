@@ -60,7 +60,7 @@ func newRootCmd(out, errOut io.Writer, d deps) *cobra.Command {
 	root.SetErr(errOut)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 
-	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d), newTUICmd(d), newGraphCmd(d), newSnapshotCmd(d), newDiffCmd(d), newMCPCmd(d), newSecretCmd(d))
+	root.AddCommand(newVersionCmd(), newScanCmd(d), newDiagnoseCmd(d), newRulesCmd(), newTargetCmd(d), newTUICmd(d), newGraphCmd(d), newSnapshotCmd(d), newDiffCmd(d), newMCPCmd(d), newSecretCmd(d), newServiceCmd(d))
 	return root
 }
 

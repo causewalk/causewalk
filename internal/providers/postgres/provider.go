@@ -65,7 +65,19 @@ func (p *Provider) Enrich(ctx context.Context, t model.Target, c connection.Conn
 	var todo []target
 	var unconfigured []string
 	for _, s := range svcs {
-		if s.Type != ServiceType || s.Kind != model.KindContainer {
+		if s.Type != ServiceType {
+			continue
+		}
+		if addr, ok := discovery.DeclaredAddr(t, s, obs); ok {
+			a, ok := accessFor(t.Postgres, s)
+			if !ok {
+				unconfigured = append(unconfigured, s.Name)
+				continue
+			}
+			todo = append(todo, target{svc: s, access: a, addrs: []string{addr}})
+			continue
+		}
+		if s.Kind != model.KindContainer {
 			continue
 		}
 		st, ok := state[s.ID]

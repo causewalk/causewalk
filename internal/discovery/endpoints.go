@@ -103,3 +103,25 @@ func FirstReachable(ctx context.Context, d connection.Dialer, service string, ad
 	}
 	return nil, "", &UnreachableError{Service: service, Err: errors.Join(errs...)}
 }
+
+// DeclaredAddr returns the address of a service declared in the target's
+// services list (kind endpoint) and whether to measure it: not when the
+// endpoint provider found it unreachable, as its detector reports that.
+func DeclaredAddr(t model.Target, s model.Service, obs []model.Observation) (string, bool) {
+	if s.Kind != model.KindEndpoint {
+		return "", false
+	}
+	i := slices.IndexFunc(t.Services, func(sp model.ServiceSpec) bool { return sp.Name == s.Name })
+	if i < 0 || t.Services[i].Address == "" {
+		return "", false
+	}
+	for _, o := range obs {
+		if o.Kind == model.ObsEndpointCheck && o.Service == s.ID {
+			var c model.EndpointCheck
+			if err := o.Decode(&c); err == nil && !c.Reachable {
+				return "", false
+			}
+		}
+	}
+	return t.Services[i].Address, true
+}

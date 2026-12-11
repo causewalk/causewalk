@@ -16,11 +16,80 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/causewalk/causewalk/internal/model"
+	"github.com/causewalk/causewalk/internal/security"
 )
 
 // File is the user config.
 type File struct {
 	Targets []model.Target `yaml:"targets"`
+	// Local holds services and logins for this machine (target "local"),
+	// which is not a saved target.
+	Local LocalTarget `yaml:"local,omitempty"`
+}
+
+// LocalTarget is what the user configured for this machine.
+type LocalTarget struct {
+	Services []model.ServiceSpec    `yaml:"services,omitempty"`
+	Postgres []model.PostgresAccess `yaml:"postgres,omitempty"`
+	Redis    []model.RedisAccess    `yaml:"redis,omitempty"`
+}
+
+// IsZero lets yaml omit an empty local section.
+func (l LocalTarget) IsZero() bool {
+	return len(l.Services) == 0 && len(l.Postgres) == 0 && len(l.Redis) == 0
+}
+
+// LocalName is the reserved name of this machine.
+const LocalName = "local"
+
+// LocalTarget returns this machine as a target, with what the user configured for it.
+func (f File) LocalTarget() model.Target {
+	return model.Target{Name: LocalName, Connection: model.ConnectionSpec{Type: model.ConnLocal},
+		Services: f.Local.Services, Postgres: f.Local.Postgres, Redis: f.Local.Redis}
+}
+
+// Edit applies fn to the saved target name, or to this machine for "local",
+// and validates the result.
+func (f *File) Edit(name string, fn func(*model.Target) error) error {
+	if name == LocalName {
+		t := f.LocalTarget()
+		if err := fn(&t); err != nil {
+			return err
+		}
+		if err := CheckTarget(t); err != nil {
+			return err
+		}
+		f.Local = LocalTarget{Services: t.Services, Postgres: t.Postgres, Redis: t.Redis}
+		return nil
+	}
+	i := slices.IndexFunc(f.Targets, func(t model.Target) bool { return t.Name == name })
+	if i < 0 {
+		return fmt.Errorf("no saved target named %s (add it with `causewalk target add`, or use local)", name)
+	}
+	t := f.Targets[i]
+	if err := fn(&t); err != nil {
+		return err
+	}
+	if err := CheckTarget(t); err != nil {
+		return err
+	}
+	f.Targets[i] = t
+	return nil
+}
+
+// CheckTarget validates a target and refuses service URLs that look like
+// they carry a secret (?token=…): config files hold no secrets, and
+// snapshots store targets as they are.
+func CheckTarget(t model.Target) error {
+	if err := t.Validate(); err != nil {
+		return err
+	}
+	for _, s := range t.Services {
+		if s.URL != "" && security.String(s.URL) != s.URL {
+			return fmt.Errorf("target %s: service %s: the URL looks like it contains a secret; Causewalk sends no credentials, use an unauthenticated health URL", t.Name, s.Name)
+		}
+	}
+	return nil
 }
 
 // Path returns the user config path: $XDG_CONFIG_HOME/causewalk/config.yaml,
@@ -48,8 +117,11 @@ func Load(path string) (File, error) {
 		return File{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	seen := map[string]bool{}
+	if err := CheckTarget(f.LocalTarget()); err != nil {
+		return File{}, fmt.Errorf("%s: local: %w", path, err)
+	}
 	for _, t := range f.Targets {
-		if err := t.Validate(); err != nil {
+		if err := CheckTarget(t); err != nil {
 			return File{}, fmt.Errorf("%s: %w", path, err)
 		}
 		if seen[t.Name] {

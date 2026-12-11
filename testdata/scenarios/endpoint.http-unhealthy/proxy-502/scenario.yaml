@@ -1,0 +1,15 @@
+description: "A host nginx in front of an application answers 502 Bad Gateway: the upstream behind it is down."
+source: "GET through nginx 1.24 (Ubuntu) whose proxy_pass upstream was stopped; nginx's default 502 page."
+collected_at: 2026-12-11T09:00:00Z
+services:
+  - name: app-health
+    kind: endpoint
+    type: http
+    endpoint:
+      type: http
+      url: https://127.0.0.1:443/api/health
+      reachable: true
+      latency_ms: 5
+      http: { status: 502, content_type: text/html, body: "<html> <head><title>502 Bad Gateway</title></head> <body> <center><h1>502 Bad Gateway</h1></center> <hr><center>nginx/1.24.0 (Ubuntu)</center> </body> </html>" }
+expect:
+  - { service: app-health, severity: error, confidence: high }

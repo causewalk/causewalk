@@ -29,6 +29,7 @@ type OutlineEntry struct {
 func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 	st := opt.Style
 	states := containerStates(r)
+	checks := endpointChecks(r)
 	worst := worstSeverity(r.Findings)
 	var out []OutlineEntry
 	add := func(depth int, s model.Service, label, status string) {
@@ -59,7 +60,7 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 			out = append(out, OutlineEntry{Depth: 1, Text: st.dim(e.Stage + ": " + e.Message)})
 		}
 
-		var containers, units []model.Service
+		var containers, units, declared []model.Service
 		for _, s := range r.Services {
 			if s.Target != target {
 				continue
@@ -71,6 +72,18 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 				units = append(units, s)
 			case model.KindContainer:
 				containers = append(containers, s)
+			case model.KindEndpoint:
+				declared = append(declared, s)
+			}
+		}
+		if len(declared) > 0 {
+			out = append(out, OutlineEntry{Depth: 1, Text: st.dim("declared services")})
+			for _, s := range declared {
+				status := st.dim("not checked")
+				if c, ok := checks[s.ID]; ok {
+					status = checkText(c, st)
+				}
+				add(2, s, s.Name+" ("+s.Type+")", status)
 			}
 		}
 		if len(units) > 0 {
@@ -157,6 +170,17 @@ func ServiceText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOpt
 	case model.KindHost:
 		if h, ok := hostsByTarget(r)[s.Target]; ok {
 			hostBlock(p, h, TextOptions{Now: opt.Now, Style: st})
+		}
+	case model.KindEndpoint:
+		c, ok := endpointChecks(r)[id]
+		if !ok {
+			p.line("  Check:      %s", st.dim("not checked"))
+			break
+		}
+		p.line("  Declared:   %s %s", s.Type, c.Address+c.URL)
+		p.line("  Check:      %s", checkText(c, st))
+		if c.HTTP != nil && c.HTTP.Body != "" {
+			p.line("  Body:       %s", c.HTTP.Body)
 		}
 	case model.KindSystemd:
 		p.line("  State:      %s", st.red("failed"))
@@ -387,4 +411,18 @@ func stamp(t time.Time) string {
 		return strings.Repeat(" ", 15)
 	}
 	return t.Format("Jan 02 15:04:05")
+}
+
+func endpointChecks(r model.Report) map[model.ServiceID]model.EndpointCheck {
+	out := map[model.ServiceID]model.EndpointCheck{}
+	for _, o := range r.Observations {
+		if o.Kind != model.ObsEndpointCheck {
+			continue
+		}
+		var c model.EndpointCheck
+		if err := o.Decode(&c); err == nil {
+			out[o.Service] = c
+		}
+	}
+	return out
 }

@@ -31,6 +31,7 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 	st := opt.Style
 	states := map[model.ServiceID]model.ContainerState{}
 	engines := map[string]model.DockerEngine{}
+	checks := endpointChecks(r)
 	for _, o := range r.Observations {
 		switch o.Kind {
 		case model.ObsContainerState:
@@ -78,6 +79,8 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 			p.line("    Engine:        %s (API %s, %s/%s)", engine, en.APIVersion, en.OS, en.Arch)
 		}
 
+		declaredBlock(p, r, target, checks, st)
+
 		var svcs []model.Service
 		for _, s := range r.Services {
 			if s.Target == target && s.Kind == model.KindContainer {
@@ -112,6 +115,48 @@ func ScanText(w io.Writer, r model.Report, opt TextOptions) error {
 	}
 	notChecked(p, r, st)
 	return p.err
+}
+
+// declaredBlock lists the services declared on a target (causewalk service
+// add) with the result of checking them.
+func declaredBlock(p *printer, r model.Report, target string, checks map[model.ServiceID]model.EndpointCheck, st Style) {
+	rows := [][]string{{st.dim("SERVICE"), st.dim("TYPE"), st.dim("ADDRESS"), st.dim("CHECK")}}
+	for _, s := range r.Services {
+		if s.Target != target || s.Kind != model.KindEndpoint {
+			continue
+		}
+		c, ok := checks[s.ID]
+		res, addr := st.dim("not checked"), "-"
+		if ok {
+			addr = c.Address + c.URL
+			res = checkText(c, st)
+		}
+		rows = append(rows, []string{s.Name, s.Type, addr, res})
+	}
+	if len(rows) == 1 {
+		return
+	}
+	p.line("")
+	p.line("  %s", st.bold(fmt.Sprintf("Declared services (%d)", len(rows)-1)))
+	for _, row := range columns(rows, "    ") {
+		p.line("%s", row)
+	}
+}
+
+func checkText(c model.EndpointCheck, st Style) string {
+	ms := fmt.Sprintf(" (%d ms)", c.LatencyMS)
+	switch {
+	case !c.Reachable:
+		return st.red("unreachable: " + c.Error)
+	case c.HTTP == nil:
+		return st.green("reachable") + st.dim(ms)
+	case c.HTTP.Healthy():
+		return st.green("HTTP "+strconv.Itoa(c.HTTP.Status)) + st.dim(ms)
+	case c.HTTP.Status >= 500:
+		return st.red("HTTP "+strconv.Itoa(c.HTTP.Status)) + st.dim(ms)
+	default:
+		return st.yellow("HTTP "+strconv.Itoa(c.HTTP.Status)) + st.dim(ms)
+	}
 }
 
 func table(svcs []model.Service, states map[model.ServiceID]model.ContainerState, opt TextOptions) []string {

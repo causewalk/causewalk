@@ -57,6 +57,8 @@ type Snapshot struct {
 	Postgres map[model.ServiceID]Observed[model.PostgresStatus]
 	// Redis is keyed by the Redis service (provider redis).
 	Redis map[model.ServiceID]Observed[model.RedisStatus]
+	// Endpoint is keyed by the declared service (provider endpoint).
+	Endpoint map[model.ServiceID]Observed[model.EndpointCheck]
 }
 
 // Observed is a decoded observation payload with its collection time.
@@ -78,6 +80,7 @@ func NewSnapshot(in Input) *Snapshot {
 		Journal:  map[model.ServiceID]Observed[model.HostJournal]{},
 		Postgres: map[model.ServiceID]Observed[model.PostgresStatus]{},
 		Redis:    map[model.ServiceID]Observed[model.RedisStatus]{},
+		Endpoint: map[model.ServiceID]Observed[model.EndpointCheck]{},
 	}
 	for _, o := range in.Observations {
 		if o.Service == "" {
@@ -98,6 +101,8 @@ func NewSnapshot(in Input) *Snapshot {
 			decodeInto(o, s.Postgres)
 		case model.ObsRedisStatus:
 			decodeInto(o, s.Redis)
+		case model.ObsEndpointCheck:
+			decodeInto(o, s.Endpoint)
 		}
 	}
 	return s
