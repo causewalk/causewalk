@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **26 / 31 milestones**
+Progress: **27 / 31 milestones**
 
 ---
 
@@ -158,7 +158,9 @@ Goal: others can extend Causewalk without forking it.
 - [ ] **M4.3 Kubernetes integration** — pods, deployments, events, CrashLoopBackOff, image pull errors, probes.
   - Decided: read with the user's kubectl (allowlisted `kubectl get` / `kubectl logs`, explicit `--context`; ADR-011), no client-go. A target with `kubernetes: {context, namespaces}` (`causewalk target add NAME --kube-context CTX [--namespace NS]… [--ssh HOST]`) runs only the `kubernetes` provider. Workloads (Deployment, StatefulSet, DaemonSet, Job, bare Pod) are services of kind `workload`; `k8s.workload` holds replicas, conditions, pods, container states and the window's events; pod logs are `container.logs`, so the container log rules apply. Env vars resolve through Services to dependency edges. Detectors: crash loop, image pull failed, container config error, OOMKilled, probe failing, unschedulable, replicas unavailable (positive and negative scenarios each, plus correlation `k8s-database-oom`). kubectl alone gets HOME, KUBECONFIG and cloud credential variables, for exec plugins.
   - Tests: provider against recorded `kubectl get -o json` (grouping, events of replaced pods, headless-Service DNS, no env values in observations, RBAC/auth/context/size errors), allowlist argv validation, CLI with a fake kubectl on PATH through the real local executor (environment passed to kubectl, findings, correlation, graph). docs/kubernetes.md. **Awaiting (deferred by the maintainer):** a diagnose against a real cluster.
-- [ ] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.
+- [x] **M4.4 Documentation website** — getting started, rule authoring, provider authoring, rule catalogue generated from `rules/`.
+  - Decided: Hugo with the Hextra theme (a Hugo module pinned in `site/go.mod`, so the theme is no dependency of causewalk; Material for MkDocs is in maintenance mode), built in CI only, not published yet. `docs/*.md` stay the single source and read the same on GitHub: `tools/docsite` adds front matter, groups pages (Using Causewalk, Providers, Extending) and rewrites links (other docs → site pages, source files → GitHub, `rules/builtin/` → the catalogue). An unplaced `docs/` page fails the build. The rule catalogue has one page per rule and Go detector (header, description, role in correlation, steps, verification, references, the YAML, test scenarios with their outcome), from the same rule set as `rules list`. Search is built in; the search library is fetched at build time and served from the site, so pages load nothing from third parties. New pages: docs/getting-started.md, docs/rule-authoring.md, docs/provider-authoring.md.
+  - Tests: link rewriting, title/front matter, unplaced pages, every rule gets a page, escaping of rule text; `docsite -check` fails on missing pages, files and anchors in the built site (CI job `docs site`: `make site` with Hugo v0.172.2). Reviewed by the maintainer with `make site-serve`.
 
 ---
 

@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: all build test lint rules e2e golden tidy clean check
+.PHONY: all build test lint rules e2e golden tidy clean check site site-serve
 
 all: check build
 
@@ -37,7 +37,18 @@ golden: ## Regenerate golden files; review the diff!
 tidy:
 	go mod tidy
 
+HUGO ?= hugo
+
+site: ## Documentation site into site/public (needs Hugo >= 0.146), then check its links
+	go run ./tools/docsite
+	cd site && $(HUGO) --minify --gc --cleanDestinationDir --panicOnWarning
+	go run ./tools/docsite -check site/public
+
+site-serve: ## Documentation site with live reload at http://localhost:1313/causewalk/
+	go run ./tools/docsite
+	cd site && $(HUGO) server
+
 check: lint test rules ## Everything required before calling a change done
 
 clean:
-	rm -rf bin dist
+	rm -rf bin dist site/public site/resources site/content/docs site/content/rules

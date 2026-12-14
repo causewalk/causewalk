@@ -9,3 +9,9 @@ coverage.*
 # Local workspace state and recordings may contain infrastructure details
 .causewalk/
 *.local.yaml
+# Documentation site: generated content and Hugo output (make site)
+/site/content/docs/
+/site/content/rules/
+/site/public/
+/site/resources/
+/site/.hugo_build.lock

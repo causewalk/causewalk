@@ -48,6 +48,8 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 | `internal/plugin/` | External plugins: manifest, trust, JSON-RPC host, broker, `plugin.findings` detector |
 | `pkg/sdk/` | Public plugin API (protocol v1, stable: add fields, never rename or remove) |
 | `examples/plugins/` | Example plugins built against `pkg/sdk` |
+| `tools/docsite/` | Generates the documentation site's content from `docs/` and the built-in rules; checks its links |
+| `site/` | Hugo documentation site (`make site`); only `hugo.yaml` and `content/_index.md` are hand-written |
 | `internal/discovery/` | Provider registry, image → service type table |
 | `internal/graph/` | Dependency graph, edge inference helpers, exporters |
 | `internal/diagnostics/` | Rule loader/matcher, correlation, recommendations |
@@ -91,7 +93,7 @@ Before you say a task is done: `make lint test rules` must pass. Run `make e2e` 
 3. Define typed observation payloads in `internal/model/observations.go` (or provider-local types registered there).
 4. Report missing permissions as `CapabilityGap`, with an actionable `Reason`.
 5. Register it in the engine registry; add it to the provider table in ARCHITECTURE §4.
-6. Add unit tests with a fake `connection.Conn` (see `internal/connection/fake`) and at least one scenario.
+6. Add unit tests with a fake `connection.Conn` defined in the test (see `internal/providers/kubernetes/provider_test.go`) and at least one scenario.
 
 ## 8. How to work on a roadmap milestone
 

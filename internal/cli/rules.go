@@ -26,6 +26,10 @@ import (
 // Both are checked in CI, so an error here means a broken build (exit 4).
 func builtinDiagnostics() (*diagnostics.Engine, error) { return diagnosticsWith(nil) }
 
+// BuiltinDiagnostics is builtinDiagnostics for tools/docsite, which generates
+// the documentation site's rule catalogue from it.
+func BuiltinDiagnostics() (*diagnostics.Engine, error) { return builtinDiagnostics() }
+
 // diagnosticsWith is builtinDiagnostics plus extra rules (trusted community
 // repositories, already checked not to clash with built-in IDs).
 func diagnosticsWith(extra []*diagnostics.Rule) (*diagnostics.Engine, error) {

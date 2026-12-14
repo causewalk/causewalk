@@ -16,9 +16,12 @@ Requirements: Go 1.26+, [golangci-lint](https://golangci-lint.run/) v2.11, Docke
 make build   # bin/causewalk
 make check   # lint + test + rules: must pass before opening a PR
 make e2e     # optional, needs Docker
+make site    # optional: documentation site into site/public, needs Hugo >= 0.146
 ```
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks on every push and pull request: build, vet, `go test -race` (unit, scenario and golden tests) and rule validation on Linux and macOS; golangci-lint, gofmt, `go mod tidy` and `goreleaser check`; and the e2e suite on Linux, where Docker is available. Tests must leave the working tree unchanged, so commit regenerated golden files. Actions are pinned to commit SHAs; when bumping one, update the SHA and the version comment together.
+The documentation site is generated: pages come from `docs/*.md` and the rule catalogue from the built-in rules, so edit those, not `site/content/`. A new page in `docs/` must be placed in `tools/docsite/docs.go`. `make site-serve` previews it at http://localhost:1313/causewalk/.
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks on every push and pull request: build, vet, `go test -race` (unit, scenario and golden tests) and rule validation on Linux and macOS; golangci-lint, gofmt, `go mod tidy` and `goreleaser check`; the e2e suite on Linux, where Docker is available; and the documentation site build with its link check. Tests must leave the working tree unchanged, so commit regenerated golden files. Actions are pinned to commit SHAs; when bumping one, update the SHA and the version comment together.
 
 ## Contributing a diagnostic rule
 

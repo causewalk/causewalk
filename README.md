@@ -83,9 +83,13 @@ Requires Go 1.26+.
 
 ## Documentation
 
+The same pages, with a catalogue of every rule, form the documentation site: `make site` builds it into `site/public` (needs [Hugo](https://gohugo.io/)).
+
+
 - [PRD.md](PRD.md): what we are building and why
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it is built
 - [ROADMAP.md](ROADMAP.md): milestones
+- [docs/getting-started.md](docs/getting-started.md): install, first diagnosis, servers over SSH
 - [docs/config.md](docs/config.md): targets, `causewalk.yaml` workspaces and environments
 - [docs/output.md](docs/output.md): text, JSON and Markdown output, exit codes
 - [docs/mcp.md](docs/mcp.md): MCP server for AI agents: setup, tools, what is shared
@@ -96,6 +100,8 @@ Requires Go 1.26+.
 - [docs/services.md](docs/services.md): declared services: PostgreSQL/Redis on a host, HTTP health checks
 - [docs/plugins.md](docs/plugins.md): external plugins: install, trust, write one with `pkg/sdk`
 - [docs/rule-repos.md](docs/rule-repos.md): community rule repositories: add, update, write one
+- [docs/rule-authoring.md](docs/rule-authoring.md): writing rules and Go detectors, with scenarios
+- [docs/provider-authoring.md](docs/provider-authoring.md): writing a provider for a new technology
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents (and humans)
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute
 - [docs/releasing.md](docs/releasing.md): how a release is cut

@@ -84,6 +84,25 @@ jobs:
           version: "~> v2"
           args: check
 
+  # Documentation site (M4.4): generated from docs/ and the built-in rules,
+  # built with Hugo and checked for broken links. Built only, not published.
+  site:
+    name: docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Built from source by version, verified against the Go checksum database.
+      - name: Install Hugo
+        run: go install github.com/gohugoio/hugo@v0.172.2
+      - name: Build site and check links
+        run: make site
+
   # Docker is preinstalled on GitHub's Linux runners only.
   e2e:
     runs-on: ubuntu-latest
