@@ -98,7 +98,11 @@ jobs:
         with:
           go-version-file: go.mod
       # Built from source by version, verified against the Go checksum database.
+      # Hugo needs a newer Go than causewalk; setup-go sets GOTOOLCHAIN=local,
+      # so let this step fetch the toolchain Hugo's go.mod asks for.
       - name: Install Hugo
+        env:
+          GOTOOLCHAIN: auto
         run: go install github.com/gohugoio/hugo@v0.172.2
       - name: Build site and check links
         run: make site
