@@ -14,7 +14,7 @@ v0.0 Pre-flight ─► v0.1 Foundation ─► v0.2 Experience ─► v0.3 Agent 
                     local + SSH         snapshot/diff        Redis, verify        Kubernetes
 ```
 
-Progress: **27 / 31 milestones**
+Progress: **28 / 31 milestones**
 
 ---
 
@@ -80,8 +80,8 @@ Goal: `causewalk diagnose` finds the Redis-AOF-style root cause on a local or SS
   *Done 2026-12-09:* `--color auto|always|never` with `NO_COLOR`/`TERM=dumb`/`FORCE_COLOR`, columns aligned by visible width; JSON Schema generated from `internal/model` into `docs/schema/report.schema.json` with a drift test and the golden report validated against it; exit codes in `--help` and [docs/output.md](docs/output.md); "Not checked" section merges identical gaps; golden text outputs for scan and diagnose.
 - [x] **M1.9 Secret redaction** — env, DSNs, log patterns; redaction corpus test across all output formats.
   *Done 2026-12-09:* corpus grown from 16 to 45 cases (CLI flags, quoted values, connection strings, HTTP headers, 10 more token formats); multi-line PEM keys in logs; second pass over finding text; CLI errors redacted. `TestNoSecretInAnyOutput` checks every corpus secret against scan/diagnose in text, colour and JSON, stdout and stderr; a mutation check (redaction disabled) makes it fail.
-- [ ] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
-  - `.goreleaser.yaml` + `.github/workflows/release.yml` (on `v*` tag: linux/darwin × amd64/arm64 archives, checksums, changelog, cask in `causewalk/homebrew-tap`); `goreleaser check` and a local snapshot build pass. `causewalk version` falls back to module/VCS build info for `go install`. **Awaiting:** GitHub repo + `homebrew-tap` repo + `HOMEBREW_TAP_GITHUB_TOKEN` secret, then a first tag. macOS binaries are not notarized yet (cask clears quarantine).
+- [x] **M1.10 Release pipeline** — GoReleaser, GitHub Releases, Homebrew tap, `go install`.
+  - `.goreleaser.yaml` + `.github/workflows/release.yml` (on `v*` tag: linux/darwin × amd64/arm64 archives, checksums, changelog, cask in `causewalk/homebrew-tap`); `goreleaser check` and a local snapshot build pass. `causewalk version` falls back to module/VCS build info for `go install`. *Done 2026-12-15:* v0.1.0-rc.1 (prerelease, tap untouched), then v0.1.1–v0.1.3 published with the cask written to the tap; `brew install causewalk/tap/causewalk` and `go install …@v0.1.0-rc.1` checked on the maintainer's Mac. v0.1.0 shared its commit with the rc and GoReleaser re-released the rc (fixed: `GORELEASER_CURRENT_TAG` from the pushed tag); it has no release. macOS binaries are not notarized yet (cask clears quarantine).
 
 **Exit criteria:** fresh macOS machine → `brew install` → `causewalk diagnose` on a broken compose stack (`testdata/compose/redis-aof`) shows the correct root cause in < 2 minutes total.
 
