@@ -100,10 +100,10 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 			out = append(out, OutlineEntry{Depth: 1, Text: st.dim(title)})
 			width := 0
 			for _, s := range g.services {
-				width = max(width, visibleWidth(outlineName(s, st)))
+				width = max(width, visibleWidth(outlineName(s)))
 			}
 			for _, s := range g.services {
-				name := outlineName(s, st)
+				name := outlineName(s)
 				add(2, s, name+strings.Repeat(" ", width-visibleWidth(name)), outlineStatus(st, states[s.ID], opt.Now))
 			}
 		}
@@ -111,15 +111,15 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 	return out
 }
 
-// outlineName is displayName plus the container name when Compose did not
+// outlineName is displayName, or the container name when Compose did not
 // derive it from the project and service (container_name, or a container a
-// failed recreate left renamed): two "backend" rows must be told apart.
-func outlineName(s model.Service, st Style) string {
-	name := displayName(s)
-	if s.Kind != model.KindContainer || s.ComposeService == "" || s.Name == name || composeDefaultName(s) {
-		return name
+// failed recreate left renamed): that is the name `docker ps` shows, and two
+// "backend" rows must be told apart. The compose service stays in the detail.
+func outlineName(s model.Service) string {
+	if s.Kind != model.KindContainer || s.ComposeService == "" || composeDefaultName(s) {
+		return displayName(s)
 	}
-	return name + " " + st.dim("("+s.Name+")")
+	return s.Name
 }
 
 // composeDefaultName reports whether the container name is the one Compose

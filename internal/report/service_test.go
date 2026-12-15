@@ -97,8 +97,8 @@ func TestFindingCounts(t *testing.T) {
 	}
 }
 
-// Two compose projects can each show a "backend": the container name tells
-// them apart unless Compose derived it from project and service.
+// Two compose projects can each show a "backend": the tree shows the
+// container name instead, unless Compose derived it from project and service.
 func TestOutlineContainerNames(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -122,15 +122,15 @@ func TestOutlineContainerNames(t *testing.T) {
 	out := strings.Join(got, "\n")
 	for _, want := range []string{
 		"  api\n", "  worker\n",
-		"backend (app-backend)",
-		"backend (1d961014565a_app-backend)",
+		"  app-backend\n",
+		"  1d961014565a_app-backend\n",
 		"standalone-tool",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("outline lacks %q:\n%s", want, out)
 		}
 	}
-	for _, unwanted := range []string{"(shop-api-1)", "(shop_worker_1)"} {
+	for _, unwanted := range []string{"shop-api-1", "shop_worker_1", "  backend\n"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("default compose name %s shown:\n%s", unwanted, out)
 		}
