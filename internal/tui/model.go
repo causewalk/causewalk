@@ -64,6 +64,13 @@ type Model struct {
 	help   bool
 	page   []string // wrapped lines of the current page screen
 	pageAt int      // first visible page line
+
+	// Live logs of the service on the logs screen (follow.go).
+	follow      *follow // nil when not following
+	followGen   int     // ignores messages of a stopped follow
+	followed    []model.LogLine
+	followErr   error
+	followEnded bool
 }
 
 // New returns the initial model; Init starts the first load.
@@ -117,14 +124,30 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.loaded(msg), nil
+	case followLinesMsg:
+		return m.onFollowLines(msg)
+	case followEndMsg:
+		return m.onFollowEnd(msg), nil
 	case tea.KeyPressMsg:
-		return m.key(msg)
+		screen, selected := m.screen, m.selected()
+		next, cmd := m.key(msg)
+		nm := next.(Model)
+		// Live logs belong to one service's logs screen: leaving it ends them.
+		if nm.screen != screenLogs || nm.selected() != selected || (screen != screenLogs && nm.screen == screenLogs) {
+			if nm.follow != nil || nm.followEnded || len(nm.followed) > 0 {
+				nm.clearFollow()
+				nm.refreshPage()
+			}
+		}
+		return nm, cmd
 	}
 	return m, nil
 }
 
 func (m Model) loaded(msg loadedMsg) Model {
 	m.loading = false
+	// The new scan's logs replace what was followed so far.
+	m.clearFollow()
 	m.err = msg.err
 	if msg.err != nil {
 		return m
@@ -221,6 +244,16 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if key == "F" && m.screen == screenLogs && m.opt.Follow != nil {
+		if m.follow != nil {
+			m.stopFollow()
+			m.followEnded = true
+			m.refreshPage()
+			return m, nil
+		}
+		return m.startFollow()
+	}
+
 	switch key {
 	case "esc", "backspace", "left":
 		if m.screen == screenLogs {
@@ -307,6 +340,7 @@ func (m *Model) refreshPage() {
 		b.WriteString("\n" + m.dim("l: all logs · Esc: back") + "\n")
 	case screenLogs:
 		_ = report.LogsText(&b, m.report, m.selected(), sopt)
+		b.WriteString(m.followText())
 	case screenFindings:
 		_ = report.DiagnoseText(&b, m.report, report.DiagnoseOptions{
 			Now: m.loadedAt, Style: m.opt.Style, RulesChecked: m.opt.RulesChecked,
@@ -374,6 +408,9 @@ func (m Model) header() string {
 		}
 		parts = append(parts, "scanned "+m.loadedAt.Format("15:04:05"))
 	}
+	if m.follow != nil {
+		parts = append(parts, "● live")
+	}
 	if m.loading && !m.loadedAt.IsZero() {
 		parts = append(parts, spinnerFrames[m.frame%len(spinnerFrames)]+" rescanning…")
 	}
@@ -391,6 +428,9 @@ func (m Model) footer() string {
 		keys = "↑↓ move · Enter details · l logs · D diagnosis · m dependencies · r rescan · ? help · q quit"
 	case screenLogs:
 		keys = "↑↓ scroll · Esc back · S services · D diagnosis · ? help · q quit"
+		if m.opt.Follow != nil {
+			keys = "↑↓ scroll · F follow live · Esc back · S services · D diagnosis · ? help · q quit"
+		}
 	default:
 		keys = "↑↓ scroll · Esc back · l logs · S services · D diagnosis · r rescan · ? help · q quit"
 	}
@@ -469,6 +509,7 @@ func (m Model) helpView() string {
 		{"PgUp PgDn  g G", "page / top / bottom"},
 		{"Enter", "service details: state, dependencies, findings, recent logs"},
 		{"l", "all collected logs of the service"},
+		{"F", "on the logs screen: follow new log lines live, F again stops (Docker containers)"},
 		{"D", "diagnosis: root-cause candidates, as `causewalk diagnose` prints them"},
 		{"m", "dependency map: who depends on whom, with source and confidence"},
 		{"S", "services tree"},

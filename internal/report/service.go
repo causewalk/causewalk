@@ -258,6 +258,16 @@ func LogsText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOption
 	return p.err
 }
 
+// LogLineText renders one container log line as LogsText does: time, then
+// the text, stderr highlighted.
+func LogLineText(l model.LogLine, st Style) string {
+	text := l.Text
+	if l.Stream == "stderr" {
+		text = st.yellow(text)
+	}
+	return st.dim(stamp(l.At)) + " " + text
+}
+
 func serviceLogs(r model.Report, s model.Service, opt ServiceOptions) ([]string, string) {
 	st := opt.Style
 	var lines []string
@@ -293,11 +303,7 @@ func serviceLogs(r model.Report, s model.Service, opt ServiceOptions) ([]string,
 				continue
 			}
 			for _, l := range logs.Lines {
-				text := l.Text
-				if l.Stream == "stderr" {
-					text = st.yellow(text)
-				}
-				lines = append(lines, st.dim(stamp(l.At))+" "+text)
+				lines = append(lines, LogLineText(l, st))
 			}
 		}
 		return lines, "Logs"

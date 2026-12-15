@@ -35,6 +35,7 @@ type Daemon struct {
 	tty        map[string]bool
 	events     []map[string]any
 	files      map[string]map[string]string // by full container id: path → content
+	live       map[string]chan LogEntry     // by full container id: lines for followers
 }
 
 // LogEntry is a log line served by the fake daemon.
@@ -70,6 +71,7 @@ func New(t testing.TB) *Daemon {
 		logs:    map[string][]LogEntry{},
 		tty:     map[string]bool{},
 		files:   map[string]map[string]string{},
+		live:    map[string]chan LogEntry{},
 	}
 	l, err := net.Listen("unix", d.Socket)
 	if err != nil {
@@ -147,12 +149,7 @@ func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/json"):
 		id := strings.TrimSuffix(strings.TrimPrefix(path, "/containers/"), "/json")
 		d.mu.Lock()
-		var found map[string]any
-		for full, c := range d.inspect {
-			if strings.HasPrefix(full, id) {
-				found = c
-			}
-		}
+		found := d.inspect[d.fullID(id)]
 		d.mu.Unlock()
 		if found == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"message": "No such container: " + id})
@@ -164,10 +161,17 @@ func (d *Daemon) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (d *Daemon) fullID(prefix string) string {
+// fullID resolves an id prefix or a container name, as dockerd does.
+func (d *Daemon) fullID(ref string) string {
 	for full := range d.inspect {
-		if strings.HasPrefix(full, prefix) {
+		if strings.HasPrefix(full, ref) {
 			return full
+		}
+	}
+	for _, c := range d.list {
+		if ns, ok := c["Names"].([]string); ok && slices.Contains(ns, "/"+ref) {
+			id, _ := c["Id"].(string)
+			return id
 		}
 	}
 	return ""
@@ -196,29 +200,88 @@ func (d *Daemon) serveLogs(w http.ResponseWriter, r *http.Request, id string) {
 		entries = entries[len(entries)-tail:]
 	}
 	w.WriteHeader(http.StatusOK)
+	timestamps := r.URL.Query().Get("timestamps") == "1"
 	for _, e := range entries {
-		line := e.Text + "\n"
-		if r.URL.Query().Get("timestamps") == "1" {
-			line = e.At.UTC().Format(time.RFC3339Nano) + " " + line
-		}
-		if tty {
-			_, _ = w.Write([]byte(line))
-			continue
-		}
-		stream := byte(1)
-		if e.Stream == "stderr" {
-			stream = 2
-		}
-		// Split every line over two frames to exercise reassembly.
-		half := len(line) / 2
-		for _, part := range []string{line[:half], line[half:]} {
-			hdr := make([]byte, 8)
-			hdr[0] = stream
-			binary.BigEndian.PutUint32(hdr[4:], uint32(len(part))) //nolint:gosec // test data is small
-			_, _ = w.Write(hdr)
-			_, _ = w.Write([]byte(part))
+		writeLogEntry(w, e, tty, timestamps)
+	}
+	if r.URL.Query().Get("follow") != "1" {
+		return
+	}
+	// Follow: serve lines given to Emit until EndFollow or the client leaves.
+	live := d.liveChan(full)
+	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		flusher.Flush()
+	}
+	for {
+		select {
+		case e, ok := <-live:
+			if !ok {
+				return
+			}
+			writeLogEntry(w, e, tty, timestamps)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		case <-r.Context().Done():
+			return
 		}
 	}
+}
+
+func writeLogEntry(w http.ResponseWriter, e LogEntry, tty, timestamps bool) {
+	line := e.Text + "\n"
+	if timestamps {
+		line = e.At.UTC().Format(time.RFC3339Nano) + " " + line
+	}
+	if tty {
+		_, _ = w.Write([]byte(line))
+		return
+	}
+	stream := byte(1)
+	if e.Stream == "stderr" {
+		stream = 2
+	}
+	// Split every line over two frames to exercise reassembly.
+	half := len(line) / 2
+	for _, part := range []string{line[:half], line[half:]} {
+		hdr := make([]byte, 8)
+		hdr[0] = stream
+		binary.BigEndian.PutUint32(hdr[4:], uint32(len(part))) //nolint:gosec // test data is small
+		_, _ = w.Write(hdr)
+		_, _ = w.Write([]byte(part))
+	}
+}
+
+func (d *Daemon) liveChan(full string) chan LogEntry {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ch, ok := d.live[full]
+	if !ok {
+		ch = make(chan LogEntry, 100)
+		d.live[full] = ch
+	}
+	return ch
+}
+
+// Emit sends log lines to the follower of the container with the given id
+// prefix or name (GET …/logs?follow=1), queued if it has not connected yet.
+func (d *Daemon) Emit(ref string, entries ...LogEntry) {
+	d.mu.Lock()
+	full := d.fullID(ref)
+	d.mu.Unlock()
+	ch := d.liveChan(full)
+	for _, e := range entries {
+		ch <- e
+	}
+}
+
+// EndFollow ends the followed log of a container, as when it stops.
+func (d *Daemon) EndFollow(ref string) {
+	d.mu.Lock()
+	full := d.fullID(ref)
+	d.mu.Unlock()
+	close(d.liveChan(full))
 }
 
 func (d *Daemon) serveEvents(w http.ResponseWriter, r *http.Request) {

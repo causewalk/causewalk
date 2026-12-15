@@ -41,6 +41,8 @@ causewalk graph      # who depends on whom (-o dot or -o mermaid for diagrams)
 causewalk diagnose -o markdown > diagnosis.md   # for a ticket or pull request
 ```
 
+In the TUI, `l` opens a service's collected logs and `F` there follows new lines live, like `docker logs -f` (Docker containers; redacted like everything else). `F` again, or leaving the screen, stops it. `?` lists every key.
+
 ## Diagnose a server over SSH
 
 Causewalk connects with your own SSH setup (`~/.ssh/config`, ssh-agent, keys) and verifies the host key against `known_hosts`. On the server it uses the Docker API through the SSH connection and a fixed list of read-only commands; nothing is copied there.

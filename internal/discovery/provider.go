@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/causewalk/causewalk/internal/connection"
@@ -40,6 +41,18 @@ type CollectOptions struct {
 type Collector interface {
 	Collect(ctx context.Context, t model.Target, c connection.Conn, svcs []model.Service, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
 }
+
+// LogFollower streams the log lines a service writes from now on, for the
+// TUI's live log view. FollowLogs blocks until ctx is cancelled (a normal end,
+// returning nil) or the stream ends, and calls emit for every line, unredacted:
+// the engine redacts. It returns ErrFollowUnsupported for a service whose logs
+// it cannot follow. Following is reading, like every other provider call.
+type LogFollower interface {
+	FollowLogs(ctx context.Context, t model.Target, c connection.Conn, svc model.Service, emit func(model.LogLine)) error
+}
+
+// ErrFollowUnsupported means a provider cannot follow the logs of a service.
+var ErrFollowUnsupported = errors.New("live logs are not available for this service")
 
 // Enricher collects observations about services other providers discovered,
 // e.g. the postgres provider measures PostgreSQL containers found by docker.

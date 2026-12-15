@@ -62,6 +62,43 @@ func (c *Client) ContainerLogs(ctx context.Context, id string, tty bool, tail in
 	return lines, nil
 }
 
+// FollowContainerLogs streams lines the container logs from now on (GET
+// /containers/{id}/logs with follow=1 and tail=0; it only reads) until ctx is
+// cancelled or the container stops. id may be a container name. tty must match
+// the container's Config.Tty. A cancelled ctx is a normal end: it returns nil.
+func (c *Client) FollowContainerLogs(ctx context.Context, id string, tty bool, emit func(RawLogLine)) error {
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return fmt.Errorf("invalid container id %q", id)
+	}
+	q := url.Values{}
+	q.Set("stdout", "1")
+	q.Set("stderr", "1")
+	q.Set("timestamps", "1")
+	q.Set("follow", "1")
+	q.Set("tail", "0")
+	// A followed log has no natural end, so no total size limit; every frame
+	// is still bounded (demux) and every line truncated (parseLogLine).
+	body, err := c.openStream(ctx, "/containers/"+id+"/logs", q, -1)
+	if err != nil {
+		return err
+	}
+	defer body.Close() // the request's ctx also ends a pending read
+
+	out := func(stream, line string) { emit(parseLogLine(stream, line)) }
+	if tty {
+		err = splitLines(body, func(l string) { out("stdout", l) })
+	} else {
+		err = demux(body, out)
+	}
+	switch {
+	case ctx.Err() != nil:
+		return nil
+	case err != nil && !errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("follow logs: %w", err)
+	}
+	return nil
+}
+
 // demux reads Docker's multiplexed stream: frames of an 8-byte header
 // [stream, 0, 0, 0, size uint32 BE] followed by size bytes. A line may span frames.
 func demux(r io.Reader, emit func(stream, line string)) error {
@@ -246,6 +283,12 @@ func (e Event) At() time.Time {
 
 // getStream issues a GET and returns the size-limited body on 200.
 func (c *Client) getStream(ctx context.Context, path string, q url.Values) (io.ReadCloser, error) {
+	return c.openStream(ctx, path, q, maxResponseBytes)
+}
+
+// openStream issues a GET and returns the body on 200, readable up to limit
+// bytes (no limit if limit < 0).
+func (c *Client) openStream(ctx context.Context, path string, q url.Values, limit int64) (io.ReadCloser, error) {
 	resp, err := c.do(ctx, c.versioned(path), q)
 	if err != nil {
 		return nil, err
@@ -258,8 +301,11 @@ func (c *Client) getStream(ctx context.Context, path string, q url.Values) (io.R
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&apiErr)
 		return nil, &APIError{Path: path, StatusCode: resp.StatusCode, Message: apiErr.Message}
 	}
+	if limit < 0 {
+		return resp.Body, nil
+	}
 	return struct {
 		io.Reader
 		io.Closer
-	}{io.LimitReader(resp.Body, maxResponseBytes), resp.Body}, nil
+	}{io.LimitReader(resp.Body, limit), resp.Body}, nil
 }

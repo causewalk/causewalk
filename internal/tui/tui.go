@@ -29,6 +29,9 @@ type Options struct {
 	Now func() time.Time
 	// Window is the log/event window, shown in the header.
 	Window time.Duration
+	// Follow streams the redacted log lines svc writes from now on, until
+	// ctx is cancelled (the logs screen's live view, key F). Nil hides it.
+	Follow func(ctx context.Context, svc model.Service, emit func(model.LogLine)) error
 }
 
 // Run starts the TUI on in/out and blocks until the user quits.

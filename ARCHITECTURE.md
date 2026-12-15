@@ -235,6 +235,14 @@ type Enricher interface {
     Enrich(ctx context.Context, t Target, c connection.Conn, svcs []model.Service, obs []model.Observation, opt CollectOptions) ([]model.Observation, []model.CapabilityGap, error)
 }
 
+// LogFollower streams the log lines a service writes from now on, for the
+// TUI's live log view (docker: GET /containers/{name}/logs?follow=1&tail=0).
+// Lines are emitted unredacted; the engine redacts them line by line
+// (security.LineRedactor, so a PEM key spread over lines is still masked).
+type LogFollower interface {
+    FollowLogs(ctx context.Context, t Target, c connection.Conn, svc model.Service, emit func(model.LogLine)) error
+}
+
 type EdgeInferrer interface {
     InferEdges(svcs []model.Service, obs []model.Observation) []model.Edge   // pure
 }
@@ -511,7 +519,8 @@ Bubble Tea v2 + Lip Gloss v2 (`charm.land/...`). Opened by `causewalk tui` or by
 - The TUI holds view state only (screen, cursor, scroll). It gets data through `tui.Options.Load`, which the CLI wires to `engine.Diagnose`; the call runs as a `tea.Cmd`, is cancelled on quit, and results of a superseded load are dropped.
 - Every screen is rendered by `internal/report`, so the TUI shows the same redacted data as `diagnose`: `report.Outline` (tree), `report.ServiceText` (detail and preview), `report.LogsText`, `report.DiagnoseText`.
 - Screens (implemented): services (tree target → host / failed units / Compose projects → services, with severity markers, plus a preview of the selected service), service detail (state, dependencies with source and confidence, findings with evidence and steps, recent logs), logs (all collected lines; journal entries for hosts and units), diagnosis. dependency map (M2.2). Planned: diff (M2.4), environments (M2.3).
-- Keys: `↑↓`/`jk` move, `Enter` details, `l` logs, `D` diagnosis, `m` dependency map, `S` services, `Esc` back, `r` rescan, `?` help, `q` quit.
+- Keys: `↑↓`/`jk` move, `Enter` details, `l` logs, `F` follow logs live (logs screen), `D` diagnosis, `m` dependency map, `S` services, `Esc` back, `r` rescan, `?` help, `q` quit.
+- Live logs: `F` on the logs screen calls `tui.Options.Follow`, wired to `engine.FollowLogs`, which opens its own connection to the target (connect bounded by the target timeout, the stream itself not) and asks the first `discovery.LogFollower` that applies; only Docker containers for now, others say so. Lines arrive on a channel, are drawn in batches below the collected ones (the last 5000 kept) and stay at the bottom while the view is there. Leaving the logs screen, selecting another service, a rescan, `F` again or quitting cancels the stream. The Docker provider caches its client per target *and connection*, so the follow connection and a rescan's new connection never reuse a client dialing through a closed SSH session.
 
 ### MCP (`internal/mcp`)
 

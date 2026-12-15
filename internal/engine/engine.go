@@ -421,6 +421,64 @@ func (e *Engine) scanTarget(ctx context.Context, t model.Target, opt discovery.C
 	return res
 }
 
+// FollowLogs streams the log lines svc writes from now on, redacted line by
+// line, until ctx is cancelled (a normal end, returning nil) or the stream
+// ends. Connecting is bounded by the target timeout; following is not. It
+// returns discovery.ErrFollowUnsupported when no provider can follow svc
+// (Docker containers only for now).
+func (e *Engine) FollowLogs(ctx context.Context, t model.Target, svc model.Service, emit func(model.LogLine)) error {
+	if err := t.Validate(); err != nil {
+		return err
+	}
+	if svc.Target != t.Name {
+		return fmt.Errorf("follow logs: service %s is not on target %s", svc.ID, t.Name)
+	}
+	connectCtx := ctx
+	if timeout := e.settings.Timeout.Std(); timeout > 0 {
+		var cancel context.CancelFunc
+		connectCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	// Error text reaches the TUI like a scan's TargetError: redact it too.
+	redactErr := func(err error) error {
+		if err == nil || !e.settings.RedactSecrets {
+			return err
+		}
+		return errors.New(security.String(err.Error()))
+	}
+	conn, err := e.open(connectCtx, t)
+	if err != nil {
+		return redactErr(fmt.Errorf("connect to %s: %w", t.Name, err))
+	}
+	defer conn.Close()
+
+	for _, p := range e.providers {
+		f, ok := p.(discovery.LogFollower)
+		if !ok || !providerEnabled(t, p.Name()) {
+			continue
+		}
+		applies, _, err := p.Applies(connectCtx, t, conn)
+		if err != nil {
+			return redactErr(fmt.Errorf("%s: %w", p.Name(), err))
+		}
+		if !applies {
+			continue
+		}
+		var red security.LineRedactor
+		err = f.FollowLogs(ctx, t, conn, svc, func(l model.LogLine) {
+			if e.settings.RedactSecrets {
+				l.Text = red.Line(l.Text)
+			}
+			emit(l)
+		})
+		if errors.Is(err, discovery.ErrFollowUnsupported) {
+			continue
+		}
+		return redactErr(err)
+	}
+	return discovery.ErrFollowUnsupported
+}
+
 // providerEnabled: a target's providers list, or all providers; a
 // Kubernetes target without a list is a cluster and runs only kubernetes.
 func providerEnabled(t model.Target, name string) bool {

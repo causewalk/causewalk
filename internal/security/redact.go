@@ -163,20 +163,32 @@ var (
 // several lines. An unterminated block masks everything after BEGIN.
 func Lines(lines []string) []string {
 	out := make([]string, len(lines))
-	inKey := false
+	var r LineRedactor
 	for i, l := range lines {
-		switch {
-		case inKey && pemEnd.MatchString(l):
-			out[i] = "[REDACTED PRIVATE KEY]"
-			inKey = false
-		case inKey:
-			out[i] = "[REDACTED PRIVATE KEY]"
-		case pemBegin.MatchString(l) && !pemEnd.MatchString(l):
-			out[i] = String(l) // masks from BEGIN to the end of the line
-			inKey = true
-		default:
-			out[i] = String(l)
-		}
+		out[i] = r.Line(l)
 	}
 	return out
+}
+
+// LineRedactor redacts the lines of one log as they arrive, one at a time,
+// with the same result as Lines on the whole sequence. The zero value is
+// ready to use; use one per log.
+type LineRedactor struct {
+	inKey bool
+}
+
+// Line redacts the next line of the log.
+func (r *LineRedactor) Line(l string) string {
+	switch {
+	case r.inKey && pemEnd.MatchString(l):
+		r.inKey = false
+		return "[REDACTED PRIVATE KEY]"
+	case r.inKey:
+		return "[REDACTED PRIVATE KEY]"
+	case pemBegin.MatchString(l) && !pemEnd.MatchString(l):
+		r.inKey = true
+		return String(l) // masks from BEGIN to the end of the line
+	default:
+		return String(l)
+	}
 }

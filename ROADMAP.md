@@ -166,6 +166,8 @@ Goal: others can extend Causewalk without forking it.
 
 ## Later / ideas (unscheduled)
 
+- [x] TUI live logs (*done 2026-12-15*, unscheduled): `F` on the logs screen follows a Docker container's new lines (`GET …/logs?follow=1`, read-only), redacted line by line; stops on leaving the screen. Kubernetes (`kubectl logs --follow` in the allowlist) and the journal are not followed yet. Tests: fake daemon follow stream (multiplexed and TTY, cancel, 404), engine redaction across lines, TUI start/stop/leave/unsupported, CLI wiring end to end.
+
 - Kafka, RabbitMQ, MySQL, MongoDB providers (good community candidates)
 - Restricted Docker API proxy support (GET-only socket proxy) documented and tested
 - Opt-in, gated remediation actions (backup → act → verify), never default

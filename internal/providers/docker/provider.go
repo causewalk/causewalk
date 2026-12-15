@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ type Provider struct {
 }
 
 type session struct {
+	conn     connection.Conn // the connection the client dials through
 	client   *Client
 	endpoint connection.DockerEndpoint
 	via      func() string // nil for local daemons
@@ -61,9 +63,10 @@ type sshDockerDialer interface {
 }
 
 var (
-	_ discovery.Provider   = (*Provider)(nil)
-	_ discovery.Discoverer = (*Provider)(nil)
-	_ discovery.Collector  = (*Provider)(nil)
+	_ discovery.Provider    = (*Provider)(nil)
+	_ discovery.Discoverer  = (*Provider)(nil)
+	_ discovery.Collector   = (*Provider)(nil)
+	_ discovery.LogFollower = (*Provider)(nil)
 )
 
 // New returns a Docker provider resolving endpoints from env.
@@ -100,7 +103,13 @@ func (p *Provider) session(ctx context.Context, t model.Target, c connection.Con
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if s, ok := p.clients[t.Name]; ok {
-		return s, nil
+		if sameConn(s.conn, c) {
+			return s, nil
+		}
+		// A new connection to the target (a rescan, or the TUI following
+		// logs): the old client dials through a connection that may be closed.
+		s.client.Close()
+		delete(p.clients, t.Name)
 	}
 
 	var (
@@ -133,9 +142,18 @@ func (p *Provider) session(ctx context.Context, t model.Target, c connection.Con
 		client.Close()
 		return nil, explain(err, ep, via)
 	}
-	s := &session{client: client, endpoint: ep, via: via}
+	s := &session{conn: c, client: client, endpoint: ep, via: via}
 	p.clients[t.Name] = s
 	return s, nil
+}
+
+// sameConn reports whether a and b are the same connection. Connections are
+// pointers in practice; a non-comparable one counts as new instead of panicking.
+func sameConn(a, b connection.Conn) bool {
+	if a == nil || b == nil || !reflect.TypeOf(a).Comparable() || !reflect.TypeOf(b).Comparable() {
+		return false
+	}
+	return a == b
 }
 
 // explain turns a connection error into an actionable message.
@@ -157,6 +175,26 @@ func explain(err error, ep connection.DockerEndpoint, via func() string) error {
 	default:
 		return fmt.Errorf("docker daemon at %s: %w", where, err)
 	}
+}
+
+// FollowLogs implements discovery.LogFollower for containers. It follows the
+// container by name, so a container recreated under the same name (compose up)
+// is found on the next follow.
+func (p *Provider) FollowLogs(ctx context.Context, t model.Target, c connection.Conn, svc model.Service, emit func(model.LogLine)) error {
+	if svc.Kind != model.KindContainer || svc.Target != t.Name {
+		return discovery.ErrFollowUnsupported
+	}
+	s, err := p.session(ctx, t, c)
+	if err != nil {
+		return err
+	}
+	ins, err := s.client.ContainerInspect(ctx, svc.Name)
+	if err != nil {
+		return fmt.Errorf("inspect %s: %w", svc.Name, err)
+	}
+	return s.client.FollowContainerLogs(ctx, svc.Name, ins.Config.Tty, func(l RawLogLine) {
+		emit(model.LogLine{At: l.At, Stream: l.Stream, Text: l.Text})
+	})
 }
 
 // Discover lists all containers, including stopped ones.

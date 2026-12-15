@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -25,7 +26,8 @@ func newTUICmd(d deps) *cobra.Command {
 			"the workspace: targets, hosts and services in a tree, each service's state,\n" +
 			"dependencies, findings and logs, and the full diagnosis.\n\n" +
 			"Keys: ↑↓ move · Enter details · l logs · D diagnosis · S services · r rescan ·\n" +
-			"? help · q quit. It is read-only like every other command.\n\n" +
+			"? help · q quit. On the logs screen, F follows new lines live (Docker\n" +
+			"containers). It is read-only like every other command.\n\n" +
 			"Running `causewalk` without arguments in a terminal opens the TUI.",
 		Example: "  causewalk tui\n  causewalk tui -t prod-app --since 2h",
 		Args:    cobra.NoArgs,
@@ -64,6 +66,14 @@ func (d deps) tui(ctx context.Context, f *collectFlags) error {
 		Style:        style,
 		Now:          d.now,
 		Window:       req.Window,
+		Follow: func(ctx context.Context, svc model.Service, emit func(model.LogLine)) error {
+			for _, t := range req.Targets {
+				if t.Name == svc.Target {
+					return eng.FollowLogs(ctx, t, svc, emit)
+				}
+			}
+			return fmt.Errorf("target %s is not part of this scan", svc.Target)
+		},
 	})
 }
 
