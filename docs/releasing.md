@@ -13,14 +13,14 @@ Releases are built by [GoReleaser](https://goreleaser.com) from [.goreleaser.yam
 
 ## One-time setup
 
-1. Create the `causewalk/causewalk` and `causewalk/homebrew-tap` repositories (the tap may be empty; GoReleaser writes `Casks/causewalk.rb`).
+1. Create the `causewalk/causewalk` and `causewalk/homebrew-tap` repositories (the tap needs a `main` branch, e.g. a README commit; GoReleaser writes `Casks/causewalk.rb`).
 2. Create a fine-grained token with **Contents: read and write** on `causewalk/homebrew-tap` only, and store it as the `HOMEBREW_TAP_GITHUB_TOKEN` secret of `causewalk/causewalk`. The workflow's own `GITHUB_TOKEN` creates the release.
 
 ## Cutting a release
 
 1. `main` is green in CI and `make check` passes locally.
 2. Dry run: `goreleaser release --snapshot --clean --skip=publish`, then inspect `dist/`.
-3. Tag and push: `git tag -a v0.3.0 -m "v0.3.0" && git push origin v0.3.0`.
+3. Tag and push: `git tag -a v0.3.0 -m "v0.3.0" && git push origin v0.3.0`. The workflow releases exactly the pushed tag (`GORELEASER_CURRENT_TAG`), so a final tag may share a commit with its release candidate; the workflow file is read from the tagged commit.
 4. Check the release page and `brew install causewalk/tap/causewalk` on a clean machine.
 
 ## macOS signing

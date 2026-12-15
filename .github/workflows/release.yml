@@ -32,5 +32,9 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Release the tag that was pushed. Without this GoReleaser picks a tag
+          # from git, and when a prerelease tag points at the same commit
+          # (v0.1.0-rc.1 and v0.1.0) it re-released the prerelease.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           # Fine-grained token with contents:write on causewalk/homebrew-tap only.
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
