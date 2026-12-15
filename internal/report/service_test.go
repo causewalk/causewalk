@@ -96,3 +96,55 @@ func TestFindingCounts(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Two compose projects can each show a "backend": the container name tells
+// them apart unless Compose derived it from project and service.
+func TestOutlineContainerNames(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	r := model.NewReport("test", now)
+	r.Targets = []string{"app"}
+	svc := func(project, service, name string) model.Service {
+		id, _ := model.NewServiceID("app", model.KindContainer, name)
+		return model.Service{ID: id, Target: "app", Name: name, Kind: model.KindContainer, Project: project, ComposeService: service}
+	}
+	r.Services = []model.Service{
+		svc("shop", "api", "shop-api-1"),                  // compose v2 default
+		svc("shop", "worker", "shop_worker_1"),            // compose v1 default
+		svc("reporting", "backend", "app-backend"),        // container_name
+		svc("api", "backend", "1d961014565a_app-backend"), // left by a failed recreate
+		svc("", "", "standalone-tool"),
+	}
+	var got []string
+	for _, e := range Outline(r, TextOptions{Now: now}) {
+		got = append(got, strings.TrimRight(strings.Repeat("  ", e.Depth)+e.Text, " "))
+	}
+	out := strings.Join(got, "\n")
+	for _, want := range []string{
+		"  api\n", "  worker\n",
+		"backend (app-backend)",
+		"backend (1d961014565a_app-backend)",
+		"standalone-tool",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("outline lacks %q:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"(shop-api-1)", "(shop_worker_1)"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("default compose name %s shown:\n%s", unwanted, out)
+		}
+	}
+}
+
+func TestLogLineTextLocation(t *testing.T) {
+	t.Parallel()
+	l := model.LogLine{At: time.Date(2026, 12, 15, 11, 3, 0, 0, time.UTC), Stream: "stdout", Text: "ready"}
+	if got := LogLineText(l, Style{}); got != "Dec 15 11:03:00 ready" {
+		t.Errorf("recorded zone: %q", got)
+	}
+	istanbul := time.FixedZone("+03", 3*60*60)
+	if got := LogLineText(l, Style{Location: istanbul}); got != "Dec 15 14:03:00 ready" {
+		t.Errorf("local zone: %q", got)
+	}
+}

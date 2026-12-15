@@ -100,15 +100,38 @@ func Outline(r model.Report, opt TextOptions) []OutlineEntry {
 			out = append(out, OutlineEntry{Depth: 1, Text: st.dim(title)})
 			width := 0
 			for _, s := range g.services {
-				width = max(width, visibleWidth(displayName(s)))
+				width = max(width, visibleWidth(outlineName(s, st)))
 			}
 			for _, s := range g.services {
-				name := displayName(s)
+				name := outlineName(s, st)
 				add(2, s, name+strings.Repeat(" ", width-visibleWidth(name)), outlineStatus(st, states[s.ID], opt.Now))
 			}
 		}
 	}
 	return out
+}
+
+// outlineName is displayName plus the container name when Compose did not
+// derive it from the project and service (container_name, or a container a
+// failed recreate left renamed): two "backend" rows must be told apart.
+func outlineName(s model.Service, st Style) string {
+	name := displayName(s)
+	if s.Kind != model.KindContainer || s.ComposeService == "" || s.Name == name || composeDefaultName(s) {
+		return name
+	}
+	return name + " " + st.dim("("+s.Name+")")
+}
+
+// composeDefaultName reports whether the container name is the one Compose
+// gives by default: project-service-N (v2) or project_service_N (v1).
+func composeDefaultName(s model.Service) bool {
+	for _, sep := range []string{"-", "_"} {
+		prefix := s.Project + sep + s.ComposeService + sep
+		if rest, ok := strings.CutPrefix(s.Name, prefix); ok && rest != "" && strings.Trim(rest, "0123456789") == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func outlineStatus(st Style, cs model.ContainerState, now time.Time) string {
@@ -265,7 +288,7 @@ func LogLineText(l model.LogLine, st Style) string {
 	if l.Stream == "stderr" {
 		text = st.yellow(text)
 	}
-	return st.dim(stamp(l.At)) + " " + text
+	return st.dim(stamp(l.At, st)) + " " + text
 }
 
 func serviceLogs(r model.Report, s model.Service, opt ServiceOptions) ([]string, string) {
@@ -286,7 +309,7 @@ func serviceLogs(r model.Report, s model.Service, opt ServiceOptions) ([]string,
 			if src == "" {
 				src = e.Identifier
 			}
-			lines = append(lines, fmt.Sprintf("%s %s %s", st.dim(stamp(e.At)), st.cyan(src), e.Message))
+			lines = append(lines, fmt.Sprintf("%s %s %s", st.dim(stamp(e.At, st)), st.cyan(src), e.Message))
 		}
 		title := "Journal errors"
 		if h.journal.Partial {
@@ -411,10 +434,14 @@ func unitName(s model.Service) string {
 	return s.Name
 }
 
-// stamp formats a log time in the timezone it was recorded in.
-func stamp(t time.Time) string {
+// stamp formats a log time in st.Location, or in the timezone it was
+// recorded in.
+func stamp(t time.Time, st Style) string {
 	if t.IsZero() {
 		return strings.Repeat(" ", 15)
+	}
+	if st.Location != nil {
+		t = t.In(st.Location)
 	}
 	return t.Format("Jan 02 15:04:05")
 }

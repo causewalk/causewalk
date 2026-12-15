@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -118,7 +119,26 @@ func TestFollowUnsupportedAndFailed(t *testing.T) {
 
 	h = followHarness(t, newFakeFollow(context.DeadlineExceeded).run)
 	h.feed(h.send(key("F")))
-	wantContains(t, h.screen(), "live logs failed: context deadline exceeded", "F retries")
+	wantContains(t, h.screen(), "no live logs: context deadline exceeded", "F retries")
+}
+
+// The daemon ends the stream (the container stopped): say so, unlike F.
+func TestFollowStreamEnds(t *testing.T) {
+	t.Parallel()
+	ended := func(_ context.Context, _ model.Service, emit func(model.LogLine)) error {
+		emit(model.LogLine{At: testNow, Stream: "stdout", Text: "shutting down"})
+		return nil
+	}
+	h := followHarness(t, ended)
+	cmd := h.feed(h.send(key("F")))
+	if !strings.Contains(h.screen(), "the log stream ended") {
+		h.feed(cmd) // the line and the end may come apart
+	}
+	s := h.screen()
+	wantContains(t, s, "shutting down", "the log stream ended: the container stopped or restarted")
+	if strings.Contains(s, "live logs stopped") || strings.Contains(s, "● live") {
+		t.Errorf("an ended stream must not look stopped by the user or live:\n%s", s)
+	}
 }
 
 func TestFollowHiddenWithoutFollower(t *testing.T) {
@@ -130,4 +150,29 @@ func TestFollowHiddenWithoutFollower(t *testing.T) {
 	if strings.Contains(h.screen(), "F follow") {
 		t.Error("footer offers F without a follower")
 	}
+}
+
+// The logs screen opens at the newest lines, where following continues.
+func TestLogsOpenAtNewest(t *testing.T) {
+	t.Parallel()
+	r := fixture(t)
+	redis := sid(t, model.KindContainer, "shop-redis-1")
+	var lines []model.LogLine
+	for i := range 100 {
+		lines = append(lines, model.LogLine{At: testNow.Add(time.Duration(i-100) * time.Second), Stream: "stdout", Text: fmt.Sprintf("line %03d", i)})
+	}
+	for i, o := range r.Observations {
+		if o.Kind == model.ObsContainerLogs && o.Service == redis {
+			r.Observations[i] = obs(t, model.ObsContainerLogs, redis, model.ContainerLogs{Lines: lines})
+		}
+	}
+	h := newHarness(t, r, nil)
+	h.press("down", "down", "l")
+	s := h.screen()
+	wantContains(t, s, "· logs", "line 099") // the title has scrolled up
+	if strings.Contains(s, "line 000") {
+		t.Errorf("logs opened at the oldest line:\n%s", s)
+	}
+	h.press("g")
+	wantContains(t, h.screen(), "Logs · redis", "line 000")
 }

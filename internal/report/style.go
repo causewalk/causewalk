@@ -2,6 +2,7 @@ package report
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/causewalk/causewalk/internal/model"
@@ -11,6 +12,9 @@ import (
 // which is what pipes, files and CI logs get (see cli's --color handling).
 type Style struct {
 	Color bool
+	// Location is the time zone log times are shown in; nil keeps the zone
+	// they were recorded in (UTC for Docker). The TUI uses the local zone.
+	Location *time.Location
 }
 
 const (

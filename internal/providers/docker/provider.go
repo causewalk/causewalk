@@ -51,6 +51,17 @@ type session struct {
 	via      func() string // nil for local daemons
 }
 
+// NotRunningError means a container whose logs were to be followed is not
+// running: dockerd would end the stream at once.
+type NotRunningError struct {
+	Name   string
+	Status string // "exited, exit code 1", "restarting, exit code 137", …
+}
+
+func (e *NotRunningError) Error() string {
+	return fmt.Sprintf("%s is not running (%s)", e.Name, e.Status)
+}
+
 // RemoteSocket is where the daemon listens on an SSH target. If it is not
 // there (rootless Docker, custom DOCKER_HOST), the SSH dialer falls back to
 // `docker system dial-stdio`, which finds the daemon the way the target's own
@@ -191,6 +202,14 @@ func (p *Provider) FollowLogs(ctx context.Context, t model.Target, c connection.
 	ins, err := s.client.ContainerInspect(ctx, svc.Name)
 	if err != nil {
 		return fmt.Errorf("inspect %s: %w", svc.Name, err)
+	}
+	// dockerd ends a follow at once for a container that is not running.
+	if !ins.State.Running || ins.State.Restarting {
+		status := ins.State.Status
+		if ins.State.Status == "exited" || ins.State.Restarting {
+			status += fmt.Sprintf(", exit code %d", ins.State.ExitCode)
+		}
+		return &NotRunningError{Name: svc.Name, Status: status}
 	}
 	return s.client.FollowContainerLogs(ctx, svc.Name, ins.Config.Tty, func(l RawLogLine) {
 		emit(model.LogLine{At: l.At, Stream: l.Stream, Text: l.Text})

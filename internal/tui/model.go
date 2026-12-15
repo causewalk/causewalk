@@ -70,7 +70,8 @@ type Model struct {
 	followGen   int     // ignores messages of a stopped follow
 	followed    []model.LogLine
 	followErr   error
-	followEnded bool
+	followEnded bool // the stream ended: by F, or by the daemon (followUser false)
+	followUser  bool // the user stopped it with F
 }
 
 // New returns the initial model; Init starts the first load.
@@ -247,7 +248,7 @@ func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "F" && m.screen == screenLogs && m.opt.Follow != nil {
 		if m.follow != nil {
 			m.stopFollow()
-			m.followEnded = true
+			m.followEnded, m.followUser = true, true
 			m.refreshPage()
 			return m, nil
 		}
@@ -320,6 +321,9 @@ func (m *Model) open(s screen) {
 	m.screen = s
 	m.pageAt = 0
 	m.refreshPage()
+	if s == screenLogs {
+		m.pageAt = max(0, len(m.page)-m.bodyHeight()) // newest lines first in view
+	}
 }
 
 func (m *Model) scrollPage(delta int) {
@@ -508,7 +512,7 @@ func (m Model) helpView() string {
 		{"↑ ↓  k j", "move / scroll"},
 		{"PgUp PgDn  g G", "page / top / bottom"},
 		{"Enter", "service details: state, dependencies, findings, recent logs"},
-		{"l", "all collected logs of the service"},
+		{"l", "all collected logs of the service, opened at the newest lines"},
 		{"F", "on the logs screen: follow new log lines live, F again stops (Docker containers)"},
 		{"D", "diagnosis: root-cause candidates, as `causewalk diagnose` prints them"},
 		{"m", "dependency map: who depends on whom, with source and confidence"},

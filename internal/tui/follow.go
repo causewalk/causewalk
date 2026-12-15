@@ -65,7 +65,7 @@ func (m Model) startFollow() (Model, tea.Cmd) {
 	m.follow = f
 	m.followed = nil
 	m.followErr = nil
-	m.followEnded = false
+	m.followEnded, m.followUser = false, false
 	m.refreshPage()
 	m.pageAt = max(0, len(m.page)-m.bodyHeight()) // new lines appear at the bottom
 	return m, f.wait()
@@ -85,7 +85,7 @@ func (m *Model) clearFollow() {
 	m.stopFollow()
 	m.followed = nil
 	m.followErr = nil
-	m.followEnded = false
+	m.followEnded, m.followUser = false, false
 }
 
 // wait returns the next batch of lines, or the end of the stream.
@@ -164,9 +164,11 @@ func (m Model) followText() string {
 	case errors.Is(m.followErr, discovery.ErrFollowUnsupported):
 		b.WriteString("\n" + m.dim("── live logs are only available for Docker containers ──") + "\n")
 	case m.followErr != nil:
-		b.WriteString("\n" + m.dim("── live logs failed: "+m.followErr.Error()+" · F retries ──") + "\n")
-	default:
+		b.WriteString("\n" + m.dim("── no live logs: "+m.followErr.Error()+" · F retries ──") + "\n")
+	case m.followUser:
 		b.WriteString("\n" + m.dim("── live logs stopped · F follows again ──") + "\n")
+	default:
+		b.WriteString("\n" + m.dim("── the log stream ended: the container stopped or restarted · F follows again ──") + "\n")
 	}
 	for _, l := range m.followed {
 		b.WriteString("  " + report.LogLineText(l, m.opt.Style) + "\n")

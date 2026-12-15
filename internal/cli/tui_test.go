@@ -111,26 +111,37 @@ func TestTUIFollowsLogs(t *testing.T) {
 	if fake.opt.Follow == nil {
 		t.Fatal("the TUI was started without a log follower")
 	}
-	var redis model.Service
+	if fake.opt.Style.Location != time.Local {
+		t.Error("the TUI must show log times in the local zone, like its header clock")
+	}
+	// The backend runs; redis restarts in a loop and cannot be followed.
+	var backend, redis model.Service
 	for _, s := range fake.report.Services {
-		if s.Kind == model.KindContainer && strings.Contains(s.Name, "redis") {
+		switch s.Name {
+		case "kfks-backend-1":
+			backend = s
+		case "kfks-redis-1":
 			redis = s
 		}
 	}
-	if redis.Name == "" {
-		t.Fatalf("no redis container in %d services", len(fake.report.Services))
+	if backend.Name == "" || redis.Name == "" {
+		t.Fatalf("backend or redis missing from %d services", len(fake.report.Services))
 	}
-	d.Emit(redis.Name, dockertest.LogEntry{At: time.Now(), Stream: "stdout", Text: "connecting to redis://:Hunter2secret@cache:6379"})
-	d.EndFollow(redis.Name)
+	err := fake.opt.Follow(context.Background(), redis, func(model.LogLine) {})
+	if err == nil || err.Error() != "kfks-redis-1 is not running (restarting, exit code 1)" {
+		t.Errorf("following a restarting container: %v", err)
+	}
+	d.Emit(backend.Name, dockertest.LogEntry{At: time.Now(), Stream: "stdout", Text: "connecting to redis://:Hunter2secret@cache:6379"})
+	d.EndFollow(backend.Name)
 	var got []string
-	if err := fake.opt.Follow(context.Background(), redis, func(l model.LogLine) { got = append(got, l.Text) }); err != nil {
+	if err := fake.opt.Follow(context.Background(), backend, func(l model.LogLine) { got = append(got, l.Text) }); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || strings.Contains(got[0], "Hunter2secret") || !strings.Contains(got[0], "redis://") {
 		t.Errorf("followed %q, want one redacted line", got)
 	}
 
-	other := redis
+	other := backend
 	other.Target = "elsewhere"
 	if err := fake.opt.Follow(context.Background(), other, func(model.LogLine) {}); err == nil {
 		t.Error("a service of a target outside the scan must be refused")

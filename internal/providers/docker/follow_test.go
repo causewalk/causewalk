@@ -102,6 +102,13 @@ func TestFollowLogsErrors(t *testing.T) {
 	if err := p.FollowLogs(ctx, local, conn, other, emit); !errors.Is(err, discovery.ErrFollowUnsupported) {
 		t.Errorf("service of another target: %v, want ErrFollowUnsupported", err)
 	}
+	d.Add(dockertest.Fixture{ID: "eee555", Name: "backend", Image: "api:1", Status: "exited", ExitCode: 1})
+	stopped := model.Service{ID: "local/container/backend", Target: "local", Name: "backend", Kind: model.KindContainer}
+	err := p.FollowLogs(ctx, local, conn, stopped, emit)
+	var nr *docker.NotRunningError
+	if !errors.As(err, &nr) || err.Error() != "backend is not running (exited, exit code 1)" {
+		t.Errorf("stopped container: %v, want NotRunningError", err)
+	}
 	gone := model.Service{ID: "local/container/gone", Target: "local", Name: "gone", Kind: model.KindContainer}
 	if err := p.FollowLogs(ctx, local, conn, gone, emit); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("removed container: %v, want a 404 error", err)

@@ -41,7 +41,7 @@ causewalk graph      # who depends on whom (-o dot or -o mermaid for diagrams)
 causewalk diagnose -o markdown > diagnosis.md   # for a ticket or pull request
 ```
 
-In the TUI, `l` opens a service's collected logs and `F` there follows new lines live, like `docker logs -f` (Docker containers; redacted like everything else). `F` again, or leaving the screen, stops it. `?` lists every key.
+In the TUI, `l` opens a service's collected logs at the newest lines (times in your local zone) and `F` there follows new lines live, like `docker logs -f` (Docker containers; redacted like everything else). `F` again, or leaving the screen, stops it. `?` lists every key.
 
 ## Diagnose a server over SSH
 

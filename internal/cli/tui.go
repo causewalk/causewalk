@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -55,6 +56,8 @@ func (d deps) tui(ctx context.Context, f *collectFlags) error {
 	if err != nil {
 		return err
 	}
+	// Log times in the zone of the clock in the header ("scanned 14:32").
+	style.Location = time.Local
 	eng, req, cleanup, err := d.prepare(f)
 	if err != nil {
 		return err
