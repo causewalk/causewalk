@@ -1,0 +1,10 @@
+Target: local
+
+  kfks-nginx-1 (nginx)
+  └── kfks-backend-1 (spring-boot)  compose_depends_on, nginx_upstream high
+      ├── kfks-postgres-1 (postgres)  compose_depends_on, env_var high
+      └── kfks-redis-1 (redis)  compose_depends_on, env_var high
+
+Each service is above what it depends on. ↑ above: expanded earlier · ↺: cycle.
+Confidence: high = declared (depends_on, labels, Nginx upstream), medium = inferred from
+env vars or an open TCP connection, low = shared network only (--weak).

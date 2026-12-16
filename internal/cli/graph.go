@@ -26,14 +26,14 @@ func newGraphCmd(d deps) *cobra.Command {
 			"networks (low); diagnosis never relies on those.\n\n" +
 			"Environment values are read only to find host names: graph never stores or prints\n" +
 			"them. Like every command it is read-only.",
-		Example: "  causewalk graph\n  causewalk graph --evidence\n  causewalk graph -o dot | dot -Tsvg > graph.svg\n" +
+		Example: "  causewalk graph\n  causewalk graph -o tree\n  causewalk graph --evidence\n  causewalk graph -o dot | dot -Tsvg > graph.svg\n" +
 			"  causewalk graph -o mermaid > graph.mmd\n  causewalk graph -t prod-app -o json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			switch output {
-			case "text", "json", "dot", "mermaid":
+			case "text", "tree", "json", "dot", "mermaid":
 			default:
-				return usageError{fmt.Errorf("invalid --output %q (want text, json, dot or mermaid)", output)}
+				return usageError{fmt.Errorf("invalid --output %q (want text, tree, json, dot or mermaid)", output)}
 			}
 			eng, req, cleanup, err := d.prepare(&f)
 			if err != nil {
@@ -60,7 +60,12 @@ func newGraphCmd(d deps) *cobra.Command {
 				if serr != nil {
 					return serr
 				}
-				err = report.GraphText(out, r, report.GraphOptions{Style: style, Evidence: evidence})
+				gopt := report.GraphOptions{Style: style, Evidence: evidence}
+				if output == "tree" {
+					err = report.GraphTree(out, r, gopt)
+				} else {
+					err = report.GraphText(out, r, gopt)
+				}
 			}
 			if err != nil {
 				return err
@@ -72,9 +77,9 @@ func newGraphCmd(d deps) *cobra.Command {
 		},
 	}
 	f.registerCollect(cmd)
-	cmd.Flags().StringVarP(&output, "output", "o", "text", "output format: text, json, dot (Graphviz) or mermaid")
+	cmd.Flags().StringVarP(&output, "output", "o", "text", "output format: text, tree (entry points down to what they depend on), json, dot (Graphviz) or mermaid")
 	cmd.Flags().BoolVar(&weak, "weak", false, "also add low-confidence edges from shared Docker networks")
-	cmd.Flags().BoolVar(&evidence, "evidence", false, "print why each edge exists (text output)")
+	cmd.Flags().BoolVar(&evidence, "evidence", false, "print why each edge exists (text and tree output)")
 	_ = cmd.Flags().MarkHidden("log-lines")
 	return cmd
 }

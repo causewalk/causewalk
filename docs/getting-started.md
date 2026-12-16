@@ -37,7 +37,7 @@ Other views of the same scan:
 
 ```bash
 causewalk            # interactive TUI: services, logs, findings
-causewalk graph      # who depends on whom (-o dot or -o mermaid for diagrams)
+causewalk graph -o tree   # who depends on whom, as trees (-o dot or -o mermaid for diagrams)
 causewalk diagnose -o markdown > diagnosis.md   # for a ticket or pull request
 ```
 

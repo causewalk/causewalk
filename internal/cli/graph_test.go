@@ -34,7 +34,7 @@ func TestGraphJSONAndFlags(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"graph", "-o", "yaml"}, ExitUsage, "want text, json, dot or mermaid"},
+		{[]string{"graph", "-o", "yaml"}, ExitUsage, "want text, tree, json, dot or mermaid"},
 		{[]string{"graph", "--weak", "--color", "never"}, ExitOK, "kfks-nginx-1 (nginx)"},
 	} {
 		var out, errOut bytes.Buffer

@@ -350,7 +350,7 @@ func (m *Model) refreshPage() {
 			Now: m.loadedAt, Style: m.opt.Style, RulesChecked: m.opt.RulesChecked,
 		})
 	case screenGraph:
-		_ = report.GraphText(&b, m.report, report.GraphOptions{Style: m.opt.Style, Evidence: true})
+		_ = report.GraphTree(&b, m.report, report.GraphOptions{Style: m.opt.Style, Evidence: true})
 	}
 	m.page = wrap(b.String(), m.width)
 	m.scrollPage(0)
@@ -515,7 +515,7 @@ func (m Model) helpView() string {
 		{"l", "all collected logs of the service, opened at the newest lines"},
 		{"F", "on the logs screen: follow new log lines live, F again stops (Docker containers)"},
 		{"D", "diagnosis: root-cause candidates, as `causewalk diagnose` prints them"},
-		{"m", "dependency map: who depends on whom, with source and confidence"},
+		{"m", "dependency map: entry points down to what they depend on, with source, confidence and findings"},
 		{"S", "services tree"},
 		{"Esc", "back"},
 		{"r", "scan and diagnose again"},

@@ -36,7 +36,7 @@ Times are absolute (`2026-12-09 09:54:00 UTC`), not "6m ago", because the report
 
 ### `graph` output
 
-`causewalk graph` prints, per target, each service with what it depends on, the highest confidence of the link and all its sources; `--evidence` adds why. `-o dot` is Graphviz (`dot -Tsvg`), `-o mermaid` a Mermaid flowchart for Markdown; both leave out services without dependencies and draw high-confidence links solid, others dashed or dotted. `-o json` is the report below, with `edges`.
+`causewalk graph` prints, per target, each service with what it depends on, the highest confidence of the link and all its sources; `--evidence` adds why. `-o tree` draws the same graph as trees in the terminal: each entry point (a service nothing depends on, such as a proxy or UI) with what it depends on below it, recursively; a service reached again is expanded once and marked `↑ above`, a cycle `↺`. In the TUI the dependency map (`m`) is this tree, with each service's severity marker and the likely root cause named, so a failure can be followed down the chain. `-o dot` is Graphviz (`dot -Tsvg`), `-o mermaid` a Mermaid flowchart for Markdown; both leave out services without dependencies and draw high-confidence links solid, others dashed or dotted. `-o json` is the report below, with `edges`.
 
 ## JSON output
 
