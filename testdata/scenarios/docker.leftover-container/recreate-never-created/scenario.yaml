@@ -1,0 +1,13 @@
+description: >
+  The recreate stopped after renaming the old worker: only the exited copy is
+  left and no container carries the name any more.
+source: Docker Compose v2 recreate; docker ps -a.
+collected_at: 2026-12-16T09:00:00Z
+services:
+  - name: 0a1b2c3d4e5f_shop-worker-1
+    type: node
+    project: shop
+    compose_service: worker
+    state: { status: exited, running: false, exit_code: 0, finished_at: 2026-12-16T08:40:00Z }
+expect:
+  - { service: 0a1b2c3d4e5f_shop-worker-1, severity: warning, confidence: high }

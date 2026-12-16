@@ -1,0 +1,21 @@
+description: >
+  Two Compose projects both declare container_name kfk-backend. The reporting
+  project's deploy took the container over (it is now listed under that
+  project) and left the API project's old copy behind, never started.
+source: Docker Compose v2 labels (com.docker.compose.project, .project.config_files); docker ps -a.
+collected_at: 2026-12-16T09:00:00Z
+services:
+  - name: kfk-backend
+    type: spring-boot
+    project: kfks-reporting
+    compose_service: backend
+    labels: { com.docker.compose.project.config_files: /srv/reporting/docker-compose.yml }
+    state: { status: running, running: true }
+  - name: 1d961014565a_kfk-backend
+    type: spring-boot
+    project: kfksapi
+    compose_service: backend
+    labels: { com.docker.compose.project.config_files: /srv/api/docker-compose.yml }
+    state: { status: created, running: false }
+expect:
+  - { service: kfk-backend, severity: warning, confidence: medium }

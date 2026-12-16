@@ -1,0 +1,36 @@
+description: >
+  Not reported: the leftover copy belongs to the same project as the container
+  holding the name (an interrupted recreate, docker.leftover-container), a copy
+  without Compose labels, and two projects that merely use the same service
+  name with their default container names.
+source: Docker Compose v2 labels; docker ps -a.
+collected_at: 2026-12-16T09:00:00Z
+services:
+  - name: shop-backend
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    state: { status: running, running: true }
+  - name: 1d961014565a_shop-backend
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    state: { status: created, running: false }
+  - name: cache
+    type: redis
+    project: tools
+    state: { status: running, running: true }
+  - name: 2e2e2e2e2e2e_cache
+    type: redis
+    state: { status: exited, running: false, exit_code: 0 }
+  - name: a-api-1
+    type: node
+    project: a
+    compose_service: api
+    state: { status: running, running: true }
+  - name: b-api-1
+    type: node
+    project: b
+    compose_service: api
+    state: { status: running, running: true }
+expect: []

@@ -1,0 +1,19 @@
+description: >
+  A `docker compose up` recreating the backend was interrupted: the renamed old
+  container (<12 hex>_<name>) is left in state created next to the new, running
+  backend of the same project.
+source: Docker Compose v2 recreate (renames the old container to <short id>_<name>); docker ps -a.
+collected_at: 2026-12-16T09:00:00Z
+services:
+  - name: shop-backend
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    state: { status: running, running: true }
+  - name: 1d961014565a_shop-backend
+    type: spring-boot
+    project: shop
+    compose_service: backend
+    state: { status: created, running: false }
+expect:
+  - { service: 1d961014565a_shop-backend, severity: warning, confidence: high }

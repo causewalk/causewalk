@@ -1,6 +1,6 @@
 ## Causewalk diagnosis
 
-Generated 2026-12-09 10:00:00 UTC · target `local` · 4 services · 42 rules checked · Causewalk test
+Generated 2026-12-09 10:00:00 UTC · target `local` · 4 services · 44 rules checked · Causewalk test
 
 **1 root-cause candidate, 4 related findings, 0 unexplained findings.**
 

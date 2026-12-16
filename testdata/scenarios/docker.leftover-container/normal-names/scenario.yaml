@@ -1,0 +1,29 @@
+description: >
+  Not reported: names that only look similar (not 12 lowercase hex digits, or no
+  underscore), a stopped container with an ordinary name, and a running
+  <hex>_<name> container (mid-recreate, or simply named so).
+source: docker ps -a.
+collected_at: 2026-12-16T09:00:00Z
+services:
+  - name: shop-backend
+    type: spring-boot
+    project: shop
+    state: { status: running, running: true }
+  - name: 1d961014565_shop-backend
+    type: spring-boot
+    state: { status: created, running: false }
+  - name: 1D961014565A_shop-backend
+    type: spring-boot
+    state: { status: created, running: false }
+  - name: 1d961014565a-shop-backend
+    type: spring-boot
+    state: { status: exited, running: false, exit_code: 0 }
+  - name: shop-migrate-1
+    type: unknown
+    project: shop
+    state: { status: exited, running: false, exit_code: 0 }
+  - name: abcdefabcdef_shop-cache
+    type: redis
+    project: shop
+    state: { status: running, running: true }
+expect: []
