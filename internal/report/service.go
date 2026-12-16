@@ -247,6 +247,7 @@ func ServiceText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOpt
 		p.line("")
 		if len(lines) == 0 {
 			p.line("%s %s", st.bold(title), st.dim("(nothing collected)"))
+			p.line("  %s", st.dim(NoLogsReason(r, s, opt.Style)))
 		} else {
 			shown := lines
 			if len(shown) > opt.LogLines {
@@ -273,7 +274,7 @@ func LogsText(w io.Writer, r model.Report, id model.ServiceID, opt ServiceOption
 	lines, title := serviceLogs(r, s, opt)
 	p.line("%s · %s", opt.Style.bold(title), displayName(s))
 	if len(lines) == 0 {
-		p.line("  %s", opt.Style.dim("Nothing collected in the window."))
+		p.line("  %s", opt.Style.dim("Nothing collected. "+NoLogsReason(r, s, opt.Style)))
 	}
 	for _, l := range lines {
 		p.line("  %s", l)
@@ -458,4 +459,60 @@ func endpointChecks(r model.Report) map[model.ServiceID]model.EndpointCheck {
 		}
 	}
 	return out
+}
+
+// NoLogsReason says why no log lines were collected for a service: the read
+// failed (the provider's gap for it), the container never started or wrote
+// nothing in the window, collection failed on the target, or this kind of
+// service has no logs.
+func NoLogsReason(r model.Report, s model.Service, st Style) string {
+	if s.Kind == model.KindHost || s.Kind == model.KindSystemd {
+		for _, g := range r.Gaps {
+			if g.Target == s.Target && g.Check == "journal" {
+				return "The journal could not be read: " + g.Reason
+			}
+		}
+		if h, ok := hostsByTarget(r)[s.Target]; ok && h.journal != nil {
+			return "The journal has no error entries in the window."
+		}
+		return targetFailure(r, s.Target, "The journal was not read on this target.")
+	}
+	for _, g := range r.Gaps {
+		if g.Service == s.ID && (strings.HasPrefix(g.Check, "logs") || strings.HasPrefix(g.Check, "inspect")) {
+			return "The logs could not be read: " + g.Reason
+		}
+	}
+	for _, o := range r.Observations {
+		if o.Service != s.ID || o.Kind != model.ObsContainerLogs {
+			continue
+		}
+		if cs, ok := containerStates(r)[s.ID]; ok && cs.Status == "created" {
+			return "The container was created but never started, so it has no output."
+		}
+		var logs model.ContainerLogs
+		if err := o.Decode(&logs); err == nil && !logs.Since.IsZero() {
+			return "No output since " + stamp(logs.Since, st) + " (the scan window)."
+		}
+		return "No output in the scan window."
+	}
+	switch s.Kind {
+	case model.KindContainer, model.KindWorkload:
+		for _, g := range r.Gaps {
+			if g.Target == s.Target && g.Check == "logs" {
+				return "Logs were not read for this service: " + g.Reason
+			}
+		}
+		return targetFailure(r, s.Target, "Logs were not collected for this service.")
+	default:
+		return "This kind of service has no logs; Causewalk only checks it."
+	}
+}
+
+func targetFailure(r model.Report, target, otherwise string) string {
+	for _, e := range r.Errors {
+		if e.Target == target {
+			return fmt.Sprintf("Collection on %s failed (%s): %s", target, e.Stage, e.Message)
+		}
+	}
+	return otherwise
 }

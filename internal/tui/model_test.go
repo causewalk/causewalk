@@ -405,3 +405,14 @@ func TestNavigateWorkspaceEnvironment(t *testing.T) {
 	h.press("enter")
 	wantContains(t, h.screen(), "Causewalk · service", "shop-redis-1", "target api")
 }
+
+func TestLogsExplainWhyEmpty(t *testing.T) {
+	t.Parallel()
+	r := fixture(t)
+	backend := sid(t, model.KindContainer, "shop-backend-1")
+	r.Gaps = []model.CapabilityGap{{Target: "prod", Provider: "docker", Check: "logs shop-backend-1", Service: backend,
+		Reason: "configured logging driver does not support reading"}}
+	h := newHarness(t, r, nil)
+	h.press("down", "l") // backend
+	wantContains(t, h.screen(), "Logs · backend", "Nothing collected. The logs could not be read: configured logging driver does not support reading")
+}

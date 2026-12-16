@@ -166,6 +166,8 @@ Goal: others can extend Causewalk without forking it.
 
 ## Later / ideas (unscheduled)
 
+- [x] Explain empty logs (*done 2026-12-16*, unscheduled): instead of "Nothing collected", the TUI logs screen and service detail say why: read failed (with the provider's reason), never started, no output since the window start, collection failed on the target, or no logs for this kind of service. `CapabilityGap` gains an optional `service` (additive schema change); Docker sets it on per-container gaps. Tests: reason table, TUI logs screen, Docker gap service.
+
 - [x] Compose recreate leftovers (*done 2026-12-16*, unscheduled, found on a real server): Go detectors `docker.leftover-container` (a stopped `<12 hex>_<name>` copy left by an interrupted recreate; warning, high) and `docker.compose-name-conflict` (the copy and the container holding the name belong to different Compose projects, i.e. both declare that `container_name`; warning, medium). One finding per copy. Scenarios: 2 positive + 1 negative and 1 positive + 1 negative; unit test for the split.
 
 - [x] Dependency graph as terminal trees (*done 2026-12-16*, unscheduled): `causewalk graph -o tree` and the TUI map (`m`) draw entry points down to what they depend on, shared services expanded once (`↑ above`), cycles marked (`↺`); in the TUI with severity markers and the likely root cause. Tests: tree layout with a shared node, a cycle without entry point and evidence; golden `graph.tree.txt`.

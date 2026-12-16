@@ -13,6 +13,14 @@
           "description": "Reason is actionable, e.g. \"user deploy is not in the docker group\".",
           "type": "string"
         },
+        "service": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ServiceID"
+            }
+          ],
+          "description": "Service is set when the gap concerns one service only, e.g. its logs could not be read."
+        },
         "target": {
           "type": "string"
         }

@@ -51,7 +51,7 @@ Times are absolute (`2026-12-09 09:54:00 UTC`), not "6m ago", because the report
 | `edges` | Dependencies (`from` depends on `to`) with `source`, `confidence` and `evidence` (`diagnose` and `graph`). Sources: `user`, `label`, `compose_depends_on`, `nginx_upstream` (high); `env_var`, `tcp_observed` (medium); `network` (low, `graph --weak` only). Several edges between the same pair are all listed. |
 | `observations` | Collected data; `kind` names the payload type of `data` (see below). |
 | `findings` | Detected problems (`diagnose` only). Sorted most severe first. |
-| `gaps` | Capability gaps: what could not be checked and why. |
+| `gaps` | Capability gaps: what could not be checked and why; `service` is set when a gap concerns one service only (e.g. its logs could not be read). |
 | `errors` | Targets or stages that failed. |
 
 Observation kinds:

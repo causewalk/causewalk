@@ -12,6 +12,9 @@ type CapabilityGap struct {
 	Target   string `json:"target"`
 	Provider string `json:"provider"`
 	Check    string `json:"check"`
+	// Service is set when the gap concerns one service only, e.g. its logs
+	// could not be read.
+	Service ServiceID `json:"service,omitempty"`
 	// Reason is actionable, e.g. "user deploy is not in the docker group".
 	Reason string `json:"reason"`
 }

@@ -326,7 +326,7 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 				if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
 					reason = "container disappeared during scan"
 				}
-				res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: check + " " + svc.Name, Reason: reason})
+				res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: check + " " + svc.Name, Service: svc.ID, Reason: reason})
 			}
 			add := func(kind string, payload any) {
 				o, err := model.NewObservation(t.Name, Name, kind, svc.ID, now, payload)
@@ -350,7 +350,7 @@ func (p *Provider) Collect(ctx context.Context, t model.Target, c connection.Con
 				var apiErr *APIError
 				switch {
 				case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
-					res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: "nginx config " + svc.Name,
+					res.gaps = append(res.gaps, model.CapabilityGap{Target: t.Name, Provider: Name, Check: "nginx config " + svc.Name, Service: svc.ID,
 						Reason: "no " + nginx.ConfigDir + " in the container (configuration kept elsewhere); its upstreams are not in the graph"})
 				case err != nil:
 					gap("nginx config", err)

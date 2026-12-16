@@ -87,6 +87,11 @@ func TestProviderDiscoverAndCollect(t *testing.T) {
 	if len(gaps) != 1 || !strings.Contains(gaps[0].Reason, "disappeared") {
 		t.Errorf("gaps = %+v, want one 'disappeared' gap for ghost", gaps)
 	}
+	if len(gaps) == 1 {
+		if _, _, name, _ := gaps[0].Service.Parts(); !strings.Contains(name, "ghost") {
+			t.Errorf("gap service = %q, want the ghost container (the TUI explains missing logs with it)", gaps[0].Service)
+		}
+	}
 	if obs[0].Kind != model.ObsDockerEngine {
 		t.Fatalf("first observation = %s, want engine", obs[0].Kind)
 	}
